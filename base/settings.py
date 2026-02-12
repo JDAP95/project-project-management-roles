@@ -43,6 +43,9 @@ INSTALLED_APPS = [
     'projects',
     'roles',
     'assignments',
+
+    'tailwind',
+    'theme',
 ]
 
 MIDDLEWARE = [
@@ -124,3 +127,5 @@ STATIC_URL = 'static/'
 
 
 AUTH_USER_MODEL = 'users.User'
+
+TAILWIND_APP_NAME = 'theme'

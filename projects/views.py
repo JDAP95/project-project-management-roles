@@ -6,7 +6,7 @@ from django.views.generic import ListView, DetailView, CreateView, UpdateView, D
 
 class ProjectList(ListView):
     model = Project
-    template_name = "projects/list.html"
+    template_name = "projects/project_list.html"
     context_object_name = "projects"
 
 
