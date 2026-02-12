@@ -7,6 +7,7 @@ from users.models import User
 class CustomUserAdmin(UserAdmin):
     model = User
     list_display = ('username', 'email', 'job_title', 'productivity_score', 'is_staff', 'is_active')
+    filter_horizontal = ('roles',)
 
     fieldsets = UserAdmin.fieldsets + (
         ('JDProTeam Information', {
@@ -16,6 +17,6 @@ class CustomUserAdmin(UserAdmin):
 
     add_fieldsets = UserAdmin.add_fieldsets + (
         ('JDProTeam Information', {
-            ('job_title', 'timezone','last_activity','productivity_score')
+            'fields': ('job_title', 'timezone','last_activity','productivity_score')
         }),
     )
