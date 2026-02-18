@@ -10,9 +10,10 @@
                     <li><a href="{% url "projects:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Projects</a></li>
                     <li><a href="" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Tasks</a></li>
                     <li><a href="{% url "assignments:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Assignments</a></li>
+                    <li><a href="{% url "roles:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Roles</a></li>
                     <li><a href="{% url "users:register" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Register</a></li>
                     <li>
-                        <form action="{% url "users:logout" %}">
+                        <form action="{% url "users:logout" %}" method="post">
                             {% csrf_token %}
                             <button type="submit" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition hover:cursor-pointer">
                                 Sign Out

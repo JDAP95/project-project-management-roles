@@ -1,0 +1,29 @@
+{% extends "base/_layout.html" %}
+
+{% block content %}
+    <div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-800">{{ project.name }}</h1>
+            </div>
+            <div>
+                <a href="" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+                    Update
+                </a>
+                <a href="" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+                    Delete
+                </a>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            <p>{{ project.description }}</p>
+            <p>{{ project.status }}</p>
+            <p>{{ project.start_date }}</p>
+            <p>{{ project.end_date }}</p>
+            <p>{{ project.estimated_hours }}</p>
+            <p>{{ project.actual_hours }}</p>
+            <p>{{ project.progress }}</p>
+            <p>{{ project.created_by }}</p>
+        </div>
+    </div>
+{% endblock content %}

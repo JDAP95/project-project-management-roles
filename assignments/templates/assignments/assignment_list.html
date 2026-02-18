@@ -1,0 +1,41 @@
+{% extends "base/_layout.html" %}
+
+{% block content %}
+    <div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-800">Assignments</h1>
+            </div>
+            <div>
+                <a href="{% url "assignments:create" %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+                    New Assignment
+                </a>
+            </div>
+        </div>
+        <table class="w-full bg-white rounded-xl shadow hover:shadow-lg transition">
+            <thead>
+                <tr class="text-[#dcb883]">
+                    <th class="py-6">ID</th>
+                    <th class="py-6">USER</th>
+                    <th class="py-6">ROLE</th>
+                    <th class="py-6">PROJECT</th>
+                    <th class="py-6">ACTIONS</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for assignment in assignments %}
+                    <tr class="text-center text-[#536b8f]">
+                        <td class="pb-6">{{ assignment.pk }}</td>
+                        <td class="pb-6">{{ assignment.user }}</td>
+                        <td class="pb-6">{{ assignment.role }}</td>
+                        <td class="pb-6">{{ assignment.project }}</td>
+                        <td class="pb-6">
+                            <a href="{% url "assignments:update" assignment.pk %}">Edit</a>
+                            <a href="{% url "assignments:delete" assignment.pk %}">Delete</a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endblock content %}

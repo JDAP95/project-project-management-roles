@@ -127,5 +127,7 @@ STATIC_URL = 'static/'
 
 
 AUTH_USER_MODEL = 'users.User'
+LOGIN_REDIRECT_URL = 'projects:list'
+LOGOUT_REDIRECT_URL = 'users:login'
 
 TAILWIND_APP_NAME = 'theme'

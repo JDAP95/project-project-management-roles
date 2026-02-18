@@ -12,22 +12,22 @@ class ProjectList(ListView):
 
 class ProjectDetail(DetailView):
     model = Project
-    template_name = "projects/detail.html"
+    template_name = "projects/project_detail.html"
     context_object_name = "project"
 
 
 class ProjectCreate(CreateView):
     model = Project
     form_class = ProjectForm
-    template_name = "projects/form.html"
+    template_name = "projects/project_form.html"
 
 
 class ProjectUpdate(UpdateView):
     model = Project
     form_class = ProjectForm
-    template_name = "projects/form.html"
+    template_name = "projects/project_form.html"
 
 
 class ProjectDelete(DeleteView):
     model = Project
-    template_name = "projects/delete.html"
+    template_name = "projects/project_delete.html"
