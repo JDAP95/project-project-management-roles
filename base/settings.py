@@ -43,9 +43,12 @@ INSTALLED_APPS = [
     'projects',
     'roles',
     'assignments',
+    'tasks',
 
     'tailwind',
     'theme',
+
+    'widget_tweaks',
 ]
 
 MIDDLEWARE = [

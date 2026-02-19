@@ -23,4 +23,5 @@ urlpatterns = [
     path('projects/', include('projects.urls')),
     path('assignments/', include('assignments.urls')),
     path('roles/', include('roles.urls')),
+    path('tasks/', include('tasks.urls')),
 ]

@@ -1,0 +1,32 @@
+{% extends "base/_layout.html" %}
+
+{% block content %}
+    <div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-800">Tasks</h1>
+            </div>
+            <div>
+                <a href="{% url "tasks:create" %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+                    New Task
+                </a>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {% for task in tasks %}
+                <article class="bg-white rounded-xl shadow hover:shadow-lg transition p-6 flex flex-col md:justify-between gap-4">
+                    <div class="flex justify-center">
+                        <h2 class="text-[#536b8f] font-semibold">{{ task.title }}</h2>
+                    </div>
+                    <div class="flex justify-between">
+                        <a class="text-[#b09368] hover:text-[#5e4d35]" href="{% url "tasks:detail" task.pk %}">View</a>
+                        <a class="text-[#b09368] hover:text-[#5e4d35]" href="{% url "tasks:update" task.pk %}">Edit</a>
+                        <a class="text-[#b09368] hover:text-[#5e4d35]" href="{% url "tasks:delete" task.pk %}">Delete</a>
+                    </div>
+                </article>
+            {% empty %}
+                <p>No tasks yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+{% endblock content %}

@@ -1,4 +1,5 @@
 {% extends "base/_layout.html" %}
+{% load widget_tweaks %}
 
 {% block content %}
     <div class="min-h-screen flex justify-center items-center bg-gray-100 px-4 sm:px-6 my-4">
@@ -21,42 +22,42 @@
                     <div class="flex flex-col">
                         <div class="flex flex-col w-1/2">
                             <label for="" class="mb-1 font-medium text-[#5e4d35]">Name</label>
-                            {{ form.name }}
+                            {{ form.name|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
                         </div>
                         <div class="flex flex-col">
                             <label for="" class="mb-1 font-medium text-[#5e4d35]">Description</label>
-                            {{ form.description }}
+                            {{ form.description|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
                         </div>
                         <div class="flex flex-col">
                             <label for="" class="mb-1 font-medium text-[#5e4d35]">Status</label>
-                            {{ form.status }}
+                            {{ form.status|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
                         </div>
                         <div class="flex flex-col">
                             <label for="" class="mb-1 font-medium text-[#5e4d35]">Start date</label>
-                            {{ form.start_date }}
+                            {{ form.start_date|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
                         </div>
                     </div>
                     <div class="flex flex-col w-1/2">
                         <div class="flex flex-col">
                             <label for="" class="mb-1 font-medium text-[#5e4d35]">End date</label>
-                            {{ form.end_date }}
+                            {{ form.end_date|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
                         </div>
                         <div class="flex flex-col">
                             <label for="" class="mb-1 font-medium text-[#5e4d35]">Estimated hours</label>
-                            {{ form.estimated_hours }}
+                            {{ form.estimated_hours|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
                         </div>
                         <div class="flex flex-col">
                             <label for="" class="mb-1 font-medium text-[#5e4d35]">Actual hours</label>
-                            {{ form.actual_hours }}
+                            {{ form.actual_hours|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
                         </div>
                         <div class="flex flex-col">
                             <label for="" class="mb-1 font-medium text-[#5e4d35]">Progress</label>
-                            {{ form.progress }}
+                            {{ form.progress|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
                         </div>
                         {% if object %}
                             <div class="flex flex-col">
                                 <label for="" class="mb-1 font-medium text-[#5e4d35]">Created by</label>
-                                {{ form.created_by }}
+                                {{ form.created_by|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
                             </div>
                         {% endif %}
                     </div>
