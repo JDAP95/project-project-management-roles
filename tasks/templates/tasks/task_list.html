@@ -14,11 +14,12 @@
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {% for task in tasks %}
-                <article class="bg-white rounded-xl shadow hover:shadow-lg transition p-6 flex flex-col md:justify-between gap-4">
-                    <div class="flex justify-center">
-                        <h2 class="text-[#536b8f] font-semibold">{{ task.title }}</h2>
+                <article class="bg-white rounded-xl shadow hover:shadow-lg transition p-6 flex md:justify-between gap-4">
+                    <div class="flex flex-col justify-between">
+                        <h2 class="text-[#536b8f] font-bold">{{ task.title }}</h2>
+                        <p class="text-[#47474b]">{{ task.status }}</p>
                     </div>
-                    <div class="flex justify-between">
+                    <div class="flex flex-col justify-between items-end">
                         <a class="text-[#b09368] hover:text-[#5e4d35]" href="{% url "tasks:detail" task.pk %}">View</a>
                         <a class="text-[#b09368] hover:text-[#5e4d35]" href="{% url "tasks:update" task.pk %}">Edit</a>
                         <a class="text-[#b09368] hover:text-[#5e4d35]" href="{% url "tasks:delete" task.pk %}">Delete</a>

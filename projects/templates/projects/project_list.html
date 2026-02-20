@@ -14,7 +14,22 @@
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {% for project in projects %}
-                <article class="bg-white rounded-xl shadow hover:shadow-lg transition p-6 flex flex-col md:justify-between gap-4">
+                <a href="{% url "projects:detail" project.pk %}">
+                    <article class="bg-white rounded-xl shadow hover:shadow-lg transition p-6">
+                        <div class="flex justify-center">
+                            <h2 class="text-[#536b8f] font-semibold">{{ project.name }}</h2>
+                        </div>
+                    </article>
+                </a>
+            {% empty %}
+                <p>No projects yet.</p>
+            {% endfor %}
+        </div>
+    </div>
+{% endblock content %}
+
+
+                {% comment %} <article class="bg-white rounded-xl shadow hover:shadow-lg transition p-6 flex flex-col md:justify-between gap-4">
                     <div class="flex justify-center">
                         <h2 class="text-[#536b8f] font-semibold">{{ project.name }}</h2>
                     </div>
@@ -23,10 +38,4 @@
                         <a class="text-[#b09368] hover:text-[#5e4d35]" href="{% url "projects:update" project.pk %}">Edit</a>
                         <a class="text-[#b09368] hover:text-[#5e4d35]" href="{% url "projects:delete" project.pk %}">Delete</a>
                     </div>
-                </article>
-            {% empty %}
-                <p>No projects yet.</p>
-            {% endfor %}
-        </div>
-    </div>
-{% endblock content %}
+                </article> {% endcomment %}
