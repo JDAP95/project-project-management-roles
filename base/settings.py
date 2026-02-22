@@ -41,7 +41,7 @@ INSTALLED_APPS = [
     'base',
     'users',
     'projects',
-    'roles',
+    'roles.apps.RolesConfig',
     'assignments',
     'tasks',
 

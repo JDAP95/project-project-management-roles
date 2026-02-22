@@ -15,20 +15,16 @@
         <table class="w-full bg-white rounded-xl shadow hover:shadow-lg transition">
             <thead>
                 <tr class="text-[#dcb883]">
-                    <th class="py-6">CODE</th>
                     <th class="py-6">NAME</th>
                     <th class="py-6">DESCRIPTION</th>
-                    <th class="py-6">ACTIVE</th>
                     <th class="py-6">ACTIONS</th>
                 </tr>
             </thead>
             <tbody>
                 {% for role in roles %}
                     <tr class="text-center text-[#536b8f]">
-                        <td class="pb-6">{{ role.code }}</td>
                         <td class="pb-6">{{ role.name }}</td>
                         <td class="pb-6">{{ role.description }}</td>
-                        <td class="pb-6">{{ role.is_active }}</td>
                         <td class="pb-6">
                             <a href="{% url "roles:update" role.pk %}">Edit</a>
                             <a href="{% url "roles:delete" role.pk %}">Delete</a>

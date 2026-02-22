@@ -11,7 +11,6 @@
                     <li><a href="{% url "tasks:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Tasks</a></li>
                     <li><a href="{% url "assignments:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Assignments</a></li>
                     <li><a href="{% url "roles:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Roles</a></li>
-                    <li><a href="{% url "users:register" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Register</a></li>
                     <li>
                         <form action="{% url "users:logout" %}" method="post">
                             {% csrf_token %}

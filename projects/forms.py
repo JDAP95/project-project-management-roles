@@ -1,5 +1,8 @@
 from django import forms
 from .models import Project
+from django.contrib.auth.forms import UserCreationForm
+from roles.models import Role
+from users.models import User
 
 
 class ProjectForm(forms.ModelForm):
@@ -15,3 +18,10 @@ class ProjectForm(forms.ModelForm):
             "actual_hours",
             "progress"    
         ]
+
+
+class ProjectUserCreateForm(UserCreationForm):
+    role = forms.ModelChoiceField(queryset=Role.objects.exclude(code="MANAGER")) 
+    class Meta:
+        model = User
+        fields = ("username", "email", "job_title", "password1", "password2")

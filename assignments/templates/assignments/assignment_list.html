@@ -12,6 +12,34 @@
                 </a>
             </div>
         </div>
+        <div class="w-full bg-white rounded-xl shadow hover:shadow-lg transition p-6">
+            <form method="get" class="mb-4 flex justify-between gap-2">
+                
+                <select name="user">
+                    <option value="">All users</option>
+                    {% for u in assignments|dictsort:"user.username" %}
+                        <option value="{{ u.user.id }}">{{ u.user.username }}</option>
+                    {% endfor %}
+                </select>
+
+                <select name="project">
+                    <option value="">All projects</option>
+                    {% for a in assignments %}
+                        <option value="{{ a.project.id }}">{{ a.project.name }}</option>
+                    {% endfor %}
+                </select>
+
+                <select name="role">
+                    <option value="">All roles</option>
+                    {% for a in assignments %}
+                        <option value="{{ a.role.id }}">{{ a.role.name }}</option>
+                    {% endfor %}
+                </select>
+
+                <button type="submit" class="text-[#5e4d35] hover:text-[#dcb883] hover:cursor-pointer">Filter</button>
+
+            </form>
+        </div>
         <table class="w-full bg-white rounded-xl shadow hover:shadow-lg transition">
             <thead>
                 <tr class="text-[#dcb883]">
@@ -26,7 +54,7 @@
                 {% for assignment in assignments %}
                     <tr class="text-center text-[#536b8f]">
                         <td class="pb-6">{{ assignment.pk }}</td>
-                        <td class="pb-6">{{ assignment.user }}</td>
+                        <td class="pb-6">{{ assignment.user.username }}</td>
                         <td class="pb-6">{{ assignment.role }}</td>
                         <td class="pb-6">{{ assignment.project }}</td>
                         <td class="pb-6">

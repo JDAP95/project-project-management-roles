@@ -1,0 +1,9 @@
+Manager
+    Create
+    Edit
+    Delete
+    View
+        Suyas
+        Relacionadas con sus proyectos
+
+
