@@ -2,6 +2,7 @@ from .models import Project
 from .forms import ProjectForm, ProjectUserCreateForm
 from roles.models import Role
 from users.models import User
+from tasks.models import Task
 from assignments.models import Assignment
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -36,6 +37,19 @@ class ProjectDetail(LoginRequiredMixin, DetailView):
             raise PermissionDenied("No tienes acceso a este proyecto.")
 
         return super().dispatch(request, *args, **kwargs)
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        context["members"] =  Assignment.objects.filter(
+            project=self.object
+        ).select_related("user", "role")
+
+        context["tasks"] = Task.objects.filter(
+            project=self.object
+        ).select_related("assigned_to", "created_by")
+
+        return context
 
 
 class ProjectCreate(LoginRequiredMixin, CreateView):

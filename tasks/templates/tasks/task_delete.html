@@ -10,6 +10,6 @@
             <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:cursor-pointer">Delete</button>
         </form>
 
-        <a href="{% url "projects:list" %}" class="text-gray-600 mt-4 inline-block">Cancel</a>
+        <a href="{% url "projects:detail" project.pk %}" class="text-gray-600 mt-4 inline-block">Cancel</a>
     </div>
 {% endblock content %}

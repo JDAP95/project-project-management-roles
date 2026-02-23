@@ -18,15 +18,83 @@
                 </a>
             </div>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            <p>{{ project.description }}</p>
-            <p>{{ project.status }}</p>
-            <p>{{ project.start_date }}</p>
-            <p>{{ project.end_date }}</p>
-            <p>{{ project.estimated_hours }}</p>
-            <p>{{ project.actual_hours }}</p>
-            <p>{{ project.progress }}</p>
-            <p>{{ project.created_by }}</p>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white rounded-xl shadow hover:shadow-lg transition p-6">
+            <p><strong>Description:</strong> {{ project.description }}</p>
+            <p><strong>Status:</strong > {{ project.status }}</p>
+            <p><strong>Start Date:</strong> {{ project.start_date }}</p>
+            <p><strong>End Date:</strong> {{ project.end_date }}</p>
+            <p><strong>Estimated hours:</strong> {{ project.estimated_hours }}</p>
+            <p><strong>Actual hours:</strong> {{ project.actual_hours }}</p>
+            <p><strong>Progress:</strong> {{ project.progress }}</p>
+            <p><strong>Created by:</strong> {{ project.created_by }}</p>
+        </div>
+        <div>
+            <h2 class="text-xl text-gray-800 font-semibold mt-6 mb-6">Members</h3>
+
+            <table class="min-w-full bg-white rounded shadow">
+                <thead>
+                    <tr class="text-[#dcb883]">
+                        <th class="py-2 px-4 text-left">User</th>
+                        <th class="py-2 px-4 text-left">Role</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for assignment in members %}
+                    <tr class="border-t">
+                        <td class="py-2 px-4">{{ assignment.user.username }}</td>
+                        <td class="py-2 px-4">{{ assignment.role.name }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="2" class="py-2 px-4 text-gray-500">
+                            No members assigneds.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div>
+            <h3 class="text-xl font-semibold mt-8 mb-3">Tasks</h3>
+            <a href="{% url "projects:task_create" project.pk %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+                New Task
+            </a>
+
+            <table class="min-w-full bg-white rounded shadow">
+                <thead>
+                    <tr class="bg-gray-100">
+                        <th class="py-2 px-4 text-left">Título</th>
+                        <th class="py-2 px-4 text-left">Estado</th>
+                        <th class="py-2 px-4 text-left">Asignado a</th>
+                        <th class="py-2 px-4 text-left">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for task in tasks %}
+                    <tr class="border-t">
+                        <td class="py-2 px-4">{{ task.title }}</td>
+                        <td class="py-2 px-4">{{ task.status }}</td>
+                        <td class="py-2 px-4">
+                            {% if task.assigned_to %}
+                                {{ task.assigned_to.username }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td class="py-2 px-4 space-x-2">
+                            <a href="{% url 'projects:task_update' project.pk task.pk %}" class="text-blue-600">Editar</a>
+                            <a href="{% url 'projects:task_delete' project.pk task.pk %}" class="text-red-600">Eliminar</a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="py-2 px-4 text-gray-500">
+                            No hay tareas en este proyecto.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
     </div>
 {% endblock content %}

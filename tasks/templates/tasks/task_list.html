@@ -7,7 +7,7 @@
                 <h1 class="text-3xl font-bold text-gray-800">Tasks</h1>
             </div>
             <div>
-                <a href="{% url "tasks:create" %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+                <a href="" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
                     New Task
                 </a>
             </div>
@@ -30,9 +30,7 @@
                         <td class="pb-6">{{ task.status }}</td>
                         <td class="pb-6">{{ task.priority }}</td>
                         <td class="pb-6">
-                            <a href="{% url "tasks:update" task.pk %}">View</a>
-                            <a href="{% url "tasks:update" task.pk %}">Edit</a>
-                            <a href="{% url "tasks:delete" task.pk %}">Delete</a>
+                            <a href="{% url "tasks:detail" task.pk %}">View</a>
                         </td>
                     </tr>
                 {% endfor %}
