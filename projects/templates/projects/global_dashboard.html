@@ -1,0 +1,178 @@
+{% extends "base/_layout.html" %}
+
+{% block content %}
+    <h1 class="text-2xl font-bold mb-6">Projects Dashboard</h1>
+    <!-- KPIs agregados -->
+    <div class="grid grid-cols-5 gap-4 mb-8">
+        <div class="bg-white p-4 rounded-xl shadow text-center">
+            <p class="text-sm text-gray-500">Total Tasks</p>
+            <p class="text-2xl font-bold">{{ total_tasks_global }}</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow text-center">
+            <p class="text-sm text-gray-500">Completed Tasks</p>
+            <p class="text-2xl font-bold">{{ completed_global }}</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow text-center">
+            <p class="text-sm text-gray-500">In Progress</p>
+            <p class="text-2xl font-bold">{{ in_progress_global }}</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow text-center">
+            <p class="text-sm text-gray-500">Overdue Tasks</p>
+            <p class="text-2xl font-bold text-red-600">{{ overdue_global }}</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow text-center">
+            <p class="text-sm text-gray-500">Total Hours (Actual / Estimated)</p>
+            <p class="text-2xl font-bold">{{ total_actual_hours }} / {{ total_estimated_hours }}</p>
+        </div>
+    </div>
+    <!-- Filtros -->
+    <form method="get" class="flex flex-wrap gap-4 mb-6">
+
+        {# Filtro por estado del proyecto #}
+        <div>
+            <label for="status" class="block text-sm font-medium text-gray-700">Estado</label>
+            <select name="status" id="status" class="border p-2 rounded">
+                <option value="">Todos</option>
+                <option value="planned" {% if status_filter == "planned" %}selected{% endif %}>Planned</option>
+                <option value="active" {% if status_filter == "active" %}selected{% endif %}>Active</option>
+                <option value="on_hold" {% if status_filter == "on_hold" %}selected{% endif %}>On Hold</option>
+                <option value="completed" {% if status_filter == "completed" %}selected{% endif %}>Completed</option>
+            </select>
+        </div>
+
+        {# Filtro por rol del usuario #}
+        <div>
+            <label for="role" class="block text-sm font-medium text-gray-700">Rol</label>
+            <select name="role" id="role" class="border p-2 rounded">
+                <option value="">Todos</option>
+                <option value="MANAGER" {% if role_filter == "MANAGER" %}selected{% endif %}>Manager</option>
+                <option value="DEVELOPER" {% if role_filter == "DEVELOPER" %}selected{% endif %}>Developer</option>
+                <option value="QA" {% if role_filter == "QA" %}selected{% endif %}>QA</option>
+                <option value="DEVOPS" {% if role_filter == "DEVOPS" %}selected{% endif %}>DevOps</option>
+            </select>
+        </div>
+
+        {# Botón de aplicar filtros #}
+        <div class="self-end">
+            <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition">
+                Aplicar
+            </button>
+        </div>
+    </form>
+    {% comment %} <!-- Tabla de proyectos y ranking -->
+    <div class="bg-white rounded-xl shadow p-6 mb-8">
+        <table class="w-full">
+            <thead>
+                <tr class="border-b">
+                    <th>Project</th>
+                    <th>Progress</th>
+                    <th>Overdue</th>
+                    <th>Team Productivity</th>
+                    <th>Health</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in portfolio %}
+                <tr class="border-b hover:bg-gray-50">
+                    <td>
+                        <a href="{% url 'projects:dashboard' p.project.pk %}" class="text-blue-600 font-semibold">
+                            {{ p.project.name }}
+                        </a>
+                    </td>
+                    <td>{{ p.progress }}%</td>
+                    <td class="text-red-500">{{ p.overdue_tasks }}</td>
+                    <td>{{ p.team_productivity }}%</td>
+                    <td>
+                        {% if p.health == "HEALTHY" %}
+                            <span class="text-green-600 font-semibold">Healthy</span>
+                        {% elif p.health == "AT RISK" %}
+                            <span class="text-yellow-600 font-semibold">At Risk</span>
+                        {% else %}
+                            <span class="text-red-600 font-semibold">Critical</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table> {% endcomment %}
+        <!-- Tabla de proyectos con semáforo -->
+        <table class="w-full text-left border-collapse border border-gray-300 mb-6">
+            <thead>
+                <tr class="bg-gray-200">
+                    <th class="px-4 py-2 border">Project</th>
+                    <th class="px-4 py-2 border">Progress</th>
+                    <th class="px-4 py-2 border">Overdue</th>
+                    <th class="px-4 py-2 border">Team Productivity</th>
+                    <th class="px-4 py-2 border">Alert</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in portfolio %}
+                <tr class="border-b hover:bg-gray-50">
+                    <td><a href="{% url 'projects:dashboard' p.project.pk %}" class="text-blue-600 font-semibold">{{ p.project.name }}</a></td>
+                    <td>{{ p.progress }}%</td>
+                    <td>{{ p.overdue_tasks }}</td>
+                    <td>{{ p.team_productivity }}%</td>
+                    <td>
+                        <span class="inline-block w-4 h-4 rounded-full" style="background-color: {{ p.alert_color }};"></span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <!-- Gráficas comparativas -->
+    <div class="flex flex-row gap-6 mb-8">
+        <div class="bg-white p-6 rounded-xl shadow">
+            <h3 class="font-semibold mb-4">Progress Comparison</h3>
+            <canvas id="progressChart"></canvas>
+        </div>
+        <div class="bg-white p-6 rounded-xl shadow">
+            <h3 class="font-semibold mb-4">Risk (Overdue)</h3>
+            <canvas id="riskChart"></canvas>
+        </div>
+        <div class="bg-white p-6 rounded-xl shadow">
+            <h3 class="font-semibold mb-4">Team Productivity</h3>
+            <canvas id="productivityChart"></canvas>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        new Chart(document.getElementById('progressChart'), {
+            type: 'bar',
+            data: {
+                labels: {{ portfolio_labels|safe }},
+                datasets: [{
+                    label: 'Progress %',
+                    data: {{ portfolio_progress|safe }},
+                    backgroundColor: '#3B82F6'
+                }]
+            }
+        });
+
+        new Chart(document.getElementById('riskChart'), {
+            type: 'bar',
+            data: {
+                labels: {{ portfolio_labels|safe }},
+                datasets: [{
+                    label: 'Overdue Tasks',
+                    data: {{ portfolio_overdue|safe }},
+                    backgroundColor: '#EF4444'
+                }]
+            }
+        });
+
+        new Chart(document.getElementById('productivityChart'), {
+            type: 'bar',
+            data: {
+                labels: {{ portfolio_labels|safe }},
+                datasets: [{
+                    label: 'Team Productivity %',
+                    data: {{ portfolio_productivity|safe }},
+                    backgroundColor: '#10B981'
+                }]
+            }
+        });
+    </script>
+{% endblock content %}

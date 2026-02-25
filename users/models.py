@@ -8,7 +8,6 @@ class User(AbstractUser):
     timezone = models.CharField(max_length=30, default="UTC")
     last_activity = models.DateTimeField(null=True, blank=True)
     productivity_score = models.FloatField(default=0.0)
-    roles = models.ManyToManyField("roles.Role", through="assignments.Assignment", related_name="users")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

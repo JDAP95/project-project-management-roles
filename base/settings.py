@@ -43,7 +43,7 @@ INSTALLED_APPS = [
     'projects',
     'roles.apps.RolesConfig',
     'assignments',
-    'tasks',
+    'tasks.apps.TasksConfig',
 
     'tailwind',
     'theme',

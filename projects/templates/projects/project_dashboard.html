@@ -1,0 +1,350 @@
+{# projects/project_dashboard.html #}
+{% extends 'base/_layout.html' %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 py-8 mb-6">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <h1 class="text-3xl font-bold text-gray-800">{{ project.name }} - Dashboard</h1>
+        </div>
+        <div>
+            <a href="{% url "projects:detail" project.pk %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+                Back
+            </a>
+        </div>
+    </div>
+<div class="grid grid-cols-5 gap-4 mb-10">
+
+    <div class="bg-white p-4 rounded-2xl shadow text-center">
+        <p class="text-sm text-gray-500">Progreso</p>
+        <p class="text-2xl font-bold">{{ project.progress }}%</p>
+    </div>
+
+    <div class="bg-white p-4 rounded-2xl shadow text-center">
+        <p class="text-sm text-gray-500">Horas Estimadas</p>
+        <p class="text-2xl font-bold">{{ total_estimated }}</p>
+    </div>
+
+    <div class="bg-white p-4 rounded-2xl shadow text-center">
+        <p class="text-sm text-gray-500">Horas Reales</p>
+        <p class="text-2xl font-bold">{{ total_actual }}</p>
+    </div>
+
+    <div class="bg-white p-4 rounded-2xl shadow text-center">
+        <p class="text-sm text-gray-500">Tareas Vencidas</p>
+        <p class="text-2xl font-bold text-red-600">
+            {{ overdue_tasks }}
+        </p>
+    </div>
+
+    <div class="bg-white p-4 rounded-2xl shadow text-center">
+        <p class="text-sm text-gray-500">Project Health</p>
+        <p class="text-2xl font-bold
+            {% if health_color == 'red' %}text-red-600
+            {% elif health_color == 'yellow' %}text-yellow-500
+            {% else %}text-green-600{% endif %}">
+            {{ health }}
+        </p>
+    </div>
+
+</div>
+    <!-- KPIs generales -->
+    <div class="flex flex-row justify-center gap-4 mb-8">
+        <div class="p-4 bg-blue-100 rounded-lg text-center">
+            <h2 class="text-xl font-semibold">Total Tasks</h2>
+            <p class="text-2xl">{{ total_tasks }}</p>
+        </div>
+        <div class="p-4 bg-green-100 rounded-lg text-center">
+            <h2 class="text-xl font-semibold">Completed Tasks</h2>
+            <p class="text-2xl">{{ completed_tasks }}</p>
+        </div>
+        <div class="p-4 bg-yellow-100 rounded-lg text-center">
+            <h2 class="text-xl font-semibold">In Progress Tasks</h2>
+            <p class="text-2xl">{{ in_progress_tasks }}</p>
+        </div>
+    </div>
+    <div class="bg-white p-6 rounded-2xl shadow">
+        <div class="flex justify-between items-center mb-2">
+            <h3 class="text-lg font-semibold">Progreso por horas</h3>
+            <span class="text-sm text-gray-600">
+                {{ total_actual }}h / {{ total_estimated }}h
+            </span>
+        </div>
+
+        <div class="w-full bg-gray-200 rounded-full h-5">
+            <div 
+                class="bg-green-500 h-5 rounded-full transition-all duration-500"
+                style="width: {{ hours_progress }}%">
+            </div>
+        </div>
+
+        <p class="mt-2 text-sm text-gray-500">
+            {{ hours_progress }}% del esfuerzo estimado consumido
+        </p>
+    </div>
+
+    <div class="bg-white p-4 rounded-xl shadow">
+        <h3 class="font-semibold text-lg mb-2">Productividad del equipo</h3>
+        <p class="text-gray-600">Promedio: {{ team_productivity }}%</p>
+
+        <div class="w-full bg-gray-200 rounded-full h-4 mt-1">
+            <div class="bg-blue-500 h-4 rounded-full"
+                style="width: {{ team_productivity }}%"></div>
+        </div>
+    </div>
+
+    <div class="bg-white p-6 rounded-2xl shadow">
+        <h3 class="text-lg font-semibold mb-4">Comparativa de progreso</h3>
+
+        <!-- Barra tareas -->
+        <div class="mb-4">
+            <div class="flex justify-between text-sm mb-1">
+                <span>Progreso por tareas</span>
+                <span>{{ project.progress }}%</span>
+            </div>
+            <div class="w-full bg-gray-200 rounded-full h-4">
+                <div class="bg-blue-500 h-4 rounded-full"
+                    style="width: {{ project.progress }}%">
+                </div>
+            </div>
+        </div>
+
+        <!-- Barra horas -->
+        <div>
+            <div class="flex justify-between text-sm mb-1">
+                <span>Progreso por horas</span>
+                <span>{{ hours_progress }}%</span>
+            </div>
+            <div class="w-full bg-gray-200 rounded-full h-4">
+                <div class="bg-green-500 h-4 rounded-full"
+                    style="width: {{ hours_progress }}%">
+                </div>
+            </div>
+        </div>
+
+        <!-- Estado -->
+        <div class="mt-4 text-sm">
+            {% if deviation_status == "balanced" %}
+                <span class="text-green-600 font-medium">
+                    Proyecto equilibrado
+                </span>
+            {% elif deviation_status == "over_hours" %}
+                <span class="text-red-600 font-medium">
+                    Riesgo: consumo de horas superior al avance
+                </span>
+            {% else %}
+                <span class="text-yellow-600 font-medium">
+                    Ritmo bajo de consumo de horas
+                </span>
+            {% endif %}
+        </div>
+</div>
+
+    <div class="flex justify-between">
+        <!-- Gráfica: Tasks por estado -->
+        <div class="mb-8 max-w-xl mx-auto" style="height: 300px;">
+            <h2 class="text-2xl font-bold mb-2">Tasks por Estado</h2>
+            <canvas id="tasksStatusChart" class="bg-white p-4 rounded-lg shadow w-full h-64"></canvas>
+        </div>
+    
+        <!-- Gráfica: Productividad por usuario -->
+        <div class="mb-8 max-w-2xl mx-auto" style="height: 300px;">
+            <h2 class="text-2xl font-bold mb-2">Productividad por Usuario</h2>
+            <canvas id="productivityChart" class="bg-white p-4 rounded-lg shadow w-full h-64"></canvas>
+        </div>
+
+        <!-- Gráfica: Progress -->
+        <div class="mb-8 max-w-2xl mx-auto" style="height: 300px;">
+            <h2 class="text-2xl font-bold mb-2">Progreso del Proyecto</h2>
+            <canvas id="projectProgressChart" class="bg-white p-4 rounded-lg shadow w-full h-64"></canvas>
+        </div>
+
+        <!-- Gráfica: Progress -->
+        <div class="mb-8 max-w-2xl mx-auto" style="height: 300px;">
+            <h2 class="text-2xl font-bold mb-2">Burndown</h2>
+            <canvas id="burndownChart" class="bg-white p-4 rounded-lg shadow w-full h-64"></canvas>
+        </div>
+    </div>
+    <div class="flex flex-row justify-between gap-4">
+        <!-- Timeline -->
+        <div class="bg-white p-6 rounded shadow">
+            <h3 class="text-lg font-semibold mb-4">Project Timeline</h3>
+    
+            <div class="flex justify-between text-sm mb-2">
+                <span>Start: {{ timeline.start }}</span>
+                <span>End: {{ timeline.end }}</span>
+            </div>
+    
+            <div class="w-full bg-gray-200 h-4 rounded">
+                <div class="h-4 rounded bg-blue-500"
+                    style="width: {{ project.progress }}%">
+                </div>
+            </div>
+        </div>
+        <!-- Ranking Members -->
+        <div class="bg-white p-6 rounded shadow">
+            <h3 class="text-lg font-semibold mb-4">Team Ranking</h3>
+    
+            {% for member in ranking %}
+                <div class="flex justify-between mb-2">
+                    <span>{{ member.user.get_full_name|default:member.user.username }}</span>
+                    <span class="font-bold">{{ member.rate }}%</span>
+                </div>
+            {% endfor %}
+        </div>
+        <div class="bg-white p-6 rounded shadow">
+            <h3 class="text-lg font-semibold mb-2">Weekly Velocity</h3>
+            <p class="text-3xl font-bold text-green-600">
+                {{ velocity }} tasks
+            </p>
+        </div>
+        <!-- Preddición de finalización -->
+        <div class="bg-white p-6 rounded shadow">
+            <h3 class="text-lg font-semibold mb-2">Predicted Completion</h3>
+
+            {% if predicted_date %}
+                <p class="text-xl font-bold text-blue-600">
+                    {{ predicted_date }}
+                </p>
+            {% else %}
+                <p class="text-gray-400">Not enough data</p>
+            {% endif %}
+        </div>
+    </div>
+    <div>
+        {% for member in ranking %}
+            <div class="flex justify-between mb-2">
+                <span>
+                    {{ member.user.get_full_name|default:member.user.username }}
+        
+                    {% if badges.member.user.id %}
+                        <span class="ml-2 text-sm">
+                            {{ badges.member.user.id }}
+                        </span>
+                    {% endif %}
+                </span>
+        
+                <span class="font-bold">{{ member.rate }}%</span>
+            </div>
+        {% endfor %}
+    </div>
+    <!-- Lista de tasks -->
+    <div>
+        <h2 class="text-2xl font-bold mt-8 mb-4">Tasks</h2>
+        <table class="w-full text-left border-collapse border border-gray-300">
+            <thead>
+                <tr class="bg-gray-200">
+                    <th class="px-4 py-2 border">Title</th>
+                    <th class="px-4 py-2 border">Assigned To</th>
+                    <th class="px-4 py-2 border">Status</th>
+                    <th class="px-4 py-2 border">Estimated Hours</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for task in tasks %}
+                <tr>
+                    <td class="px-4 py-2 border">{{ task.title }}</td>
+                    <td class="px-4 py-2 border">{{ task.assigned_to.username }}</td>
+                    <td class="px-4 py-2 border">{{ task.status }}</td>
+                    <td class="px-4 py-2 border">{{ task.estimated_hours }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    // Tasks por estado
+    const ctxStatus = document.getElementById('tasksStatusChart').getContext('2d');
+    new Chart(ctxStatus, {
+        type: 'doughnut',
+        data: {
+            labels: {{ tasks_by_status_labels }},
+            datasets: [{
+                label: 'Tasks',
+                data: {{ tasks_by_status_data }},
+                backgroundColor: ['#FBBF24', '#3B82F6', '#EF4444', '#10B981']
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom' } }
+        }
+    });
+
+    // Productividad por usuario
+    const ctxProductivity = document.getElementById('productivityChart').getContext('2d');
+    new Chart(ctxProductivity, {
+        type: 'bar',
+        data: {
+            labels: {{ productivity_labels }},
+            datasets: [
+                {
+                    label: 'Completadas',
+                    data: {{ productivity_completed }},
+                    backgroundColor: '#10B981'
+                },
+                {
+                    label: 'Total',
+                    data: {{ productivity_total }},
+                    backgroundColor: '#3B82F6'
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom' } },
+            scales: {
+                y: { beginAtZero: true, stepSize: 1 }
+            }
+        }
+    });
+
+    // Progreso del proyecto
+    const ctxProgress = document.getElementById('projectProgressChart').getContext('2d');
+    new Chart(ctxProgress, {
+        type: 'doughnut',
+        data: {
+            labels: {{ progress_labels }},
+            datasets: [{
+                label: 'Progreso',
+                data: {{ progress_data }},
+                backgroundColor: ['#10B981', '#E5E7EB'], // verde para completado, gris para restante
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'bottom' },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return context.label + ': ' + context.parsed + '%';
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    new Chart(document.getElementById('burndownChart'), {
+        type: 'line',
+        data: {
+            labels: {{ burndown_labels|safe }},
+            datasets: [{
+                label: 'Remaining Hours',
+                data: {{ burndown_data|safe }},
+                borderColor: '#EF4444',
+                tension: 0.3
+            }]
+        }
+    });
+</script>
+{% endblock content %}
