@@ -1,6 +1,7 @@
 {% extends "base/_layout.html" %}
 
 {% block content %}
+<div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
     <h1 class="text-2xl font-bold mb-6">Projects Dashboard</h1>
     <!-- KPIs agregados -->
     <div class="grid grid-cols-5 gap-4 mb-8">
@@ -10,11 +11,11 @@
         </div>
         <div class="bg-white p-4 rounded-xl shadow text-center">
             <p class="text-sm text-gray-500">Completed Tasks</p>
-            <p class="text-2xl font-bold">{{ completed_global }}</p>
+            <p class="text-2xl font-bold text-green-600">{{ completed_global }}</p>
         </div>
         <div class="bg-white p-4 rounded-xl shadow text-center">
             <p class="text-sm text-gray-500">In Progress</p>
-            <p class="text-2xl font-bold">{{ in_progress_global }}</p>
+            <p class="text-2xl font-bold text-blue-600">{{ in_progress_global }}</p>
         </div>
         <div class="bg-white p-4 rounded-xl shadow text-center">
             <p class="text-sm text-gray-500">Overdue Tasks</p>
@@ -25,104 +26,70 @@
             <p class="text-2xl font-bold">{{ total_actual_hours }} / {{ total_estimated_hours }}</p>
         </div>
     </div>
-    <!-- Filtros -->
-    <form method="get" class="flex flex-wrap gap-4 mb-6">
-
-        {# Filtro por estado del proyecto #}
-        <div>
-            <label for="status" class="block text-sm font-medium text-gray-700">Estado</label>
-            <select name="status" id="status" class="border p-2 rounded">
-                <option value="">Todos</option>
-                <option value="planned" {% if status_filter == "planned" %}selected{% endif %}>Planned</option>
-                <option value="active" {% if status_filter == "active" %}selected{% endif %}>Active</option>
-                <option value="on_hold" {% if status_filter == "on_hold" %}selected{% endif %}>On Hold</option>
-                <option value="completed" {% if status_filter == "completed" %}selected{% endif %}>Completed</option>
-            </select>
+    <div class="flex flex-row gap-2">
+        <!-- Filtros -->
+        <div class="bg-white rounded-xl shadow transition p-6 pb-2 w-1/4">    
+            <form method="get" class="flex flex-col justify-center items-center align-center gap-4 mb-6">
+                {# Filtro por estado del proyecto #}
+                <div class="flex flex-row justify-between items-center gap-2 w-full">
+                    <label for="status" class="block text-sm font-medium text-gray-700">Status</label>
+                    <select name="status" id="status" class="border p-2 rounded">
+                        <option value="">Todos</option>
+                        <option value="planned" {% if status_filter == "planned" %}selected{% endif %}>Planned</option>
+                        <option value="active" {% if status_filter == "active" %}selected{% endif %}>Active</option>
+                        <option value="on_hold" {% if status_filter == "on_hold" %}selected{% endif %}>On Hold</option>
+                        <option value="completed" {% if status_filter == "completed" %}selected{% endif %}>Completed</option>
+                    </select>
+                </div>
+                {# Filtro por rol del usuario #}
+                <div class="flex flex-row justify-between items-center gap-2 w-full">
+                    <label for="role" class="block text-sm font-medium text-gray-700">Role</label>
+                    <select name="role" id="role" class="border p-2 rounded">
+                        <option value="">Todos</option>
+                        <option value="MANAGER" {% if role_filter == "MANAGER" %}selected{% endif %}>Manager</option>
+                        <option value="DEVELOPER" {% if role_filter == "DEVELOPER" %}selected{% endif %}>Developer</option>
+                        <option value="QA" {% if role_filter == "QA" %}selected{% endif %}>QA</option>
+                        <option value="DEVOPS" {% if role_filter == "DEVOPS" %}selected{% endif %}>DevOps</option>
+                    </select>
+                </div>
+                {# Botón de aplicar filtros #}
+                <div class="self-end text-center w-full">
+                    <button type="submit" class="px-4 py-2 bg-[#dcb883] text-[#47474b] rounded hover:bg-[#5e4d35] hover:text-[#b4b4b6] hover:cursor-pointer transition">
+                        Aplicar
+                    </button>
+                </div>
+            </form>
         </div>
-
-        {# Filtro por rol del usuario #}
-        <div>
-            <label for="role" class="block text-sm font-medium text-gray-700">Rol</label>
-            <select name="role" id="role" class="border p-2 rounded">
-                <option value="">Todos</option>
-                <option value="MANAGER" {% if role_filter == "MANAGER" %}selected{% endif %}>Manager</option>
-                <option value="DEVELOPER" {% if role_filter == "DEVELOPER" %}selected{% endif %}>Developer</option>
-                <option value="QA" {% if role_filter == "QA" %}selected{% endif %}>QA</option>
-                <option value="DEVOPS" {% if role_filter == "DEVOPS" %}selected{% endif %}>DevOps</option>
-            </select>
+        <div class="bg-white p-4 rounded-xl shadow transition w-3/4">
+            <!-- Tabla de proyectos con semáforo -->
+            <table class="w-full text-center mb-6">
+                <thead>
+                    <tr class="bg-gray-100">
+                        <th class="px-4 py-2 underline">Project</th>
+                        <th class="px-4 py-2 underline">Progress</th>
+                        <th class="px-4 py-2 underline">Overdue</th>
+                        <th class="px-4 py-2 underline">Team Productivity</th>
+                        <th class="px-4 py-2 underline">Alert</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in portfolio %}
+                    <tr class="hover:bg-[#f3e3d0]">
+                        <td class="p-2"><a href="{% url 'projects:dashboard' p.project.pk %}" class="text-[#5e4d35] hover:text-[#dcb883] font-semibold">{{ p.project.name }}</a></td>
+                        <td class="p-2">{{ p.progress }}%</td>
+                        <td class="p-2">{{ p.overdue_tasks }}</td>
+                        <td class="p-2">{{ p.team_productivity }}%</td>
+                        <td class="p-2">
+                            <span class="inline-block w-4 h-4 rounded-full" style="background-color: {{ p.alert_color }};"></span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
-
-        {# Botón de aplicar filtros #}
-        <div class="self-end">
-            <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition">
-                Aplicar
-            </button>
-        </div>
-    </form>
-    {% comment %} <!-- Tabla de proyectos y ranking -->
-    <div class="bg-white rounded-xl shadow p-6 mb-8">
-        <table class="w-full">
-            <thead>
-                <tr class="border-b">
-                    <th>Project</th>
-                    <th>Progress</th>
-                    <th>Overdue</th>
-                    <th>Team Productivity</th>
-                    <th>Health</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for p in portfolio %}
-                <tr class="border-b hover:bg-gray-50">
-                    <td>
-                        <a href="{% url 'projects:dashboard' p.project.pk %}" class="text-blue-600 font-semibold">
-                            {{ p.project.name }}
-                        </a>
-                    </td>
-                    <td>{{ p.progress }}%</td>
-                    <td class="text-red-500">{{ p.overdue_tasks }}</td>
-                    <td>{{ p.team_productivity }}%</td>
-                    <td>
-                        {% if p.health == "HEALTHY" %}
-                            <span class="text-green-600 font-semibold">Healthy</span>
-                        {% elif p.health == "AT RISK" %}
-                            <span class="text-yellow-600 font-semibold">At Risk</span>
-                        {% else %}
-                            <span class="text-red-600 font-semibold">Critical</span>
-                        {% endif %}
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table> {% endcomment %}
-        <!-- Tabla de proyectos con semáforo -->
-        <table class="w-full text-left border-collapse border border-gray-300 mb-6">
-            <thead>
-                <tr class="bg-gray-200">
-                    <th class="px-4 py-2 border">Project</th>
-                    <th class="px-4 py-2 border">Progress</th>
-                    <th class="px-4 py-2 border">Overdue</th>
-                    <th class="px-4 py-2 border">Team Productivity</th>
-                    <th class="px-4 py-2 border">Alert</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for p in portfolio %}
-                <tr class="border-b hover:bg-gray-50">
-                    <td><a href="{% url 'projects:dashboard' p.project.pk %}" class="text-blue-600 font-semibold">{{ p.project.name }}</a></td>
-                    <td>{{ p.progress }}%</td>
-                    <td>{{ p.overdue_tasks }}</td>
-                    <td>{{ p.team_productivity }}%</td>
-                    <td>
-                        <span class="inline-block w-4 h-4 rounded-full" style="background-color: {{ p.alert_color }};"></span>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
     </div>
     <!-- Gráficas comparativas -->
-    <div class="flex flex-row gap-6 mb-8">
+    <div class="flex flex-row justify-between gap-6 mb-8">
         <div class="bg-white p-6 rounded-xl shadow">
             <h3 class="font-semibold mb-4">Progress Comparison</h3>
             <canvas id="progressChart"></canvas>
@@ -136,6 +103,7 @@
             <canvas id="productivityChart"></canvas>
         </div>
     </div>
+</div>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>

@@ -1,0 +1,27 @@
+<div class="max-w-xl mx-auto p-6 bg-gray-900 rounded">
+
+  <h2 class="text-xl mb-4">Nuevo chat privado</h2>
+
+  <form method="post" class="flex flex-col gap-4">
+    {% csrf_token %}
+
+    <!-- Nombre opcional -->
+    <div>
+      <label class="block mb-1">Nombre del chat</label>
+      {{ form.name }}
+    </div>
+
+    <!-- Participantes -->
+    <div>
+      <label class="block mb-1">Selecciona participantes</label>
+      <div class="grid grid-cols-2 gap-2">
+        {{ form.participants }}
+      </div>
+    </div>
+
+    <button class="bg-blue-600 px-4 py-2 rounded">
+      Crear chat
+    </button>
+
+  </form>
+</div>

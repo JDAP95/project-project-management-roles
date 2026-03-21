@@ -6,7 +6,7 @@
         <nav>
             <ul class="md:flex justify-between items-center gap-8">
                 {% if user.is_authenticated %}
-                    <li><a href="" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Projects Dashboard</a></li>
+                    <li><a href="{% url "projects:global_dashboard" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Projects Dashboard</a></li>
                     <li><a href="{% url "projects:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Projects</a></li>
                     <li><a href="{% url "tasks:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Tasks</a></li>
                     <li><a href="{% url "assignments:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Assignments</a></li>

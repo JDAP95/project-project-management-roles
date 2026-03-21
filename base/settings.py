@@ -40,10 +40,11 @@ INSTALLED_APPS = [
 
     'base',
     'users',
-    'projects',
+    'projects.apps.ProjectsConfig',
     'roles.apps.RolesConfig',
-    'assignments',
+    'assignments.apps.AssignmentsConfig',
     'tasks.apps.TasksConfig',
+    'messaging.apps.MessagingConfig',
 
     'tailwind',
     'theme',

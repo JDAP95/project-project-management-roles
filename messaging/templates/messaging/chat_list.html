@@ -1,0 +1,93 @@
+{% extends "base/_layout.html" %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto mt-8">
+
+  <!-- Header -->
+  <h1 class="text-2xl font-bold text-gray-800 mb-6">Chats</h1>
+
+  <!-- Chats públicos -->
+  <div class="mb-6">
+    <h2 class="text-lg font-semibold text-blue-400 mb-3">🌐 Public Chats</h2>
+    <div class="flex flex-col gap-3">
+      {% for chat in chats %}
+        {% if not chat.is_private %}
+        <a href="{% url 'messaging:chat_detail' project_id=project_id pk=chat.id %}" 
+           class="flex items-center justify-between p-4 bg-gray-800 rounded-lg hover:bg-gray-700 hover:shadow-md transition-all">
+          
+          <div class="flex items-center gap-3">
+            <span class="text-blue-400 text-xl">🌐</span>
+            <span class="text-white font-medium">{{ chat.name }}</span>
+
+            <!-- Miniaturas de participantes -->
+            <div class="flex -space-x-2 ml-3">
+              {% for member in chat.participants.all|slice:":3" %}
+                <div class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs flex items-center justify-center border-2 border-gray-900">
+                  {{ member.username|slice:":1"|upper }}
+                </div>
+              {% endfor %}
+              {% if chat.participants.count > 3 %}
+                <div class="w-6 h-6 rounded-full bg-gray-600 text-white text-xs flex items-center justify-center border-2 border-gray-900">
+                  +{{ chat.participants.count|add:"-3" }}
+                </div>
+              {% endif %}
+            </div>
+          </div>
+
+          <span class="text-gray-400 text-sm">{{ chat.participants.count }} miembros</span>
+        </a>
+        {% endif %}
+      {% empty %}
+        <p class="text-gray-400 py-2">No hay chats públicos.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Chats privados -->
+  <div>
+    <div class="flex justify-between">
+      <div>
+        <h2 class="text-lg font-semibold text-yellow-400 mb-3">🔒 Private chats</h2>
+      </div>
+      <div>
+        <a href="" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+            New Chat
+        </a>
+      </div>
+    </div>
+    <div class="flex flex-col gap-3">
+      {% for chat in chats %}
+        {% if chat.is_private %}
+        <a href="{% url 'messaging:chat_detail' chat.id %}" 
+           class="flex items-center justify-between p-4 bg-gray-800 rounded-lg hover:bg-gray-700 hover:shadow-md transition-all">
+          
+          <div class="flex items-center gap-3">
+            <span class="text-yellow-400 text-xl">🔒</span>
+            <span class="text-white font-medium">{{ chat.name|default:"Chat privado" }}</span>
+
+            <!-- Miniaturas de participantes -->
+            <div class="flex -space-x-2 ml-3">
+              {% for member in chat.participants.all|slice:":3" %}
+                <div class="w-6 h-6 rounded-full bg-yellow-600 text-white text-xs flex items-center justify-center border-2 border-gray-900">
+                  {{ member.username|slice:":1"|upper }}
+                </div>
+              {% endfor %}
+              {% if chat.participants.count > 3 %}
+                <div class="w-6 h-6 rounded-full bg-gray-600 text-white text-xs flex items-center justify-center border-2 border-gray-900">
+                  +{{ chat.participants.count|add:"-3" }}
+                </div>
+              {% endif %}
+            </div>
+          </div>
+
+          <span class="text-gray-400 text-sm">{{ chat.participants.count }} miembros</span>
+        </a>
+        {% endif %}
+      {% empty %}
+        <p class="text-gray-400 py-2">No hay chats privados.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+</div>
+{% endblock content %}
