@@ -18,7 +18,7 @@
             <button class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition" data-tab="kpi">KPIs</button>
             <button class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition" data-tab="charts">Charts</button>
             <button class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition" data-tab="team">Team</button>
-            <button class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition" data-tab="tasks">Tasks</button>
+            <button class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition" data-tab="tasks">Comparison/Prediction</button>
         </nav>
     </div>
 
@@ -54,13 +54,13 @@
 
         <!-- CHARTS + MINI-KPIS -->
         <div class="tab-content hidden animate-fade" id="charts">
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="grid grid-cols-1 gap-6">
 
                 <!-- MINI-KPIS -->
                 <div class="flex flex-col gap-4">
                     <div class="bg-white p-4 rounded-2xl shadow hover:scale-105 transition">
                         <h3 class="text-lg font-semibold mb-2">Tasks Summary</h3>
-                        <div class="grid grid-cols-2 gap-2">
+                        <div class="grid grid-cols-4 gap-2">
                             <div class="bg-green-100 p-2 rounded-lg text-center">
                                 <p class="text-sm text-gray-600">Completed</p>
                                 <p class="text-xl font-bold">{{ completed_tasks }}</p>
@@ -91,16 +91,16 @@
                 </div>
 
                 <!-- GRÁFICAS -->
-                <div class="flex flex-col gap-6">
-                    <div class="bg-white p-6 rounded-2xl shadow hover:scale-105 transition">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="bg-white pt-6 pb-10 px-6 rounded-2xl shadow hover:scale-105 transition" style="height: 300px">
                         <h3 class="text-lg font-semibold mb-2">Project Progress</h3>
                         <canvas id="projectProgressChart" class="w-full h-64"></canvas>
                     </div>
-                    <div class="bg-white p-6 rounded-2xl shadow hover:scale-105 transition">
+                    <div class="bg-white pt-6 pb-10 px-6 rounded-2xl shadow hover:scale-105 transition" style="height: 300px">
                         <h3 class="text-lg font-semibold mb-2">Burndown</h3>
                         <canvas id="burndownChart" class="w-full h-64"></canvas>
                     </div>
-                    <div class="bg-white p-6 rounded-2xl shadow hover:scale-105 transition">
+                    <div class="bg-white pt-6 pb-10 px-6 rounded-2xl shadow hover:scale-105 transition" style="height: 300px">
                         <h3 class="text-lg font-semibold mb-2">Tasks by Status</h3>
                         <canvas id="tasksStatusChart" class="w-full h-64"></canvas>
                     </div>
@@ -112,39 +112,6 @@
         <!-- TEAM + KPIs POR MIEMBRO -->
         <div class="tab-content hidden animate-fade" id="team">
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div class="bg-white p-6 rounded-xl shadow overflow-x-auto hover:scale-105 transition">
-                    <div class="flex justify-between items-center mb-4">
-                        <h2 class="text-xl font-semibold">Team Members</h2>
-                        <a href="{% url 'projects:user_create' project.pk %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
-                            Add Member
-                        </a>
-                    </div>
-                    <table class="min-w-full">
-                        <thead>
-                            <tr class="text-[#dcb883]">
-                                <th class="py-2 px-4 text-left">User</th>
-                                <th class="py-2 px-4 text-left">Role</th>
-                                <th class="py-2 px-4 text-left">Tasks Completed</th>
-                                <th class="py-2 px-4 text-left">Productivity %</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for member in ranking %}
-                            <tr class="border-t">
-                                <td class="py-2 px-4">{{ member.user.get_full_name|default:member.user.username }}</td>
-                                <td class="py-2 px-4">{{ member.role.name }}</td>
-                                <td class="py-2 px-4">{{ member.completed_tasks }}</td>
-                                <td class="py-2 px-4">{{ member.rate }}%</td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="4" class="py-2 px-4 text-gray-500">No members yet.</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-
                 <div class="bg-white p-6 rounded-xl shadow hover:scale-105 transition">
                     <h3 class="text-lg font-semibold mb-4">Team KPIs</h3>
                     <div class="grid grid-cols-2 gap-2">
@@ -157,48 +124,91 @@
                         {% endfor %}
                     </div>
                 </div>
-            </div>
-        </div>
-
-        <!-- TASKS -->
-        <div class="tab-content hidden animate-fade" id="tasks">
-            <div class="bg-white p-6 rounded-xl shadow overflow-x-auto hover:scale-105 transition">
-                <div class="flex justify-between items-center mb-4">
-                    <h2 class="text-xl font-semibold">Project Tasks</h2>
-                    <a href="{% url 'projects:task_create' project.pk %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
-                        New Task
-                    </a>
+                <div class="flex flex-col gap-6">
+                    <!-- Progress by hours -->
+                    <div class="bg-white p-6 rounded-xl shadow hover:scale-105 transition">
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-lg font-semibold">Progress by Hours</h3>
+                            <span class="text-sm text-gray-600">{{ total_actual }}h / {{ total_estimated }}h</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-5">
+                            <div class="bg-green-500 h-5 rounded-full transition-all duration-500" style="width: {{ hours_progress }}%"></div>
+                        </div>
+                        <p class="mt-2 text-sm text-gray-500">{{ hours_progress }}% del esfuerzo estimado consumido</p>
+                    </div>
+                    <!-- Team Productivity -->
+                    <div class="bg-white p-6 rounded-xl shadow hover:scale-105 transition">
+                        <h3 class="text-lg font-semibold mb-2">Team Productivity</h3>
+                        <p class="text-gray-600 mb-2">Average: {{ team_productivity }}%</p>
+                        <div class="w-full bg-gray-200 rounded-full h-4">
+                            <div class="bg-blue-500 h-4 rounded-full transition-all duration-500" style="width: {{ team_productivity }}%"></div>
+                        </div>
+                    </div>
                 </div>
-                <table class="min-w-full">
-                    <thead>
-                        <tr class="bg-gray-100">
-                            <th class="py-2 px-4 text-left">Title</th>
-                            <th class="py-2 px-4 text-left">Status</th>
-                            <th class="py-2 px-4 text-left">Assigned to</th>
-                            <th class="py-2 px-4 text-left">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for task in tasks %}
-                        <tr class="border-t">
-                            <td class="py-2 px-4">{{ task.title }}</td>
-                            <td class="py-2 px-4">{{ task.get_status_display }}</td>
-                            <td class="py-2 px-4">{{ task.assigned_to.username|default:"—" }}</td>
-                            <td class="py-2 px-4 space-x-2">
-                                <a href="{% url 'projects:task_update' project.pk task.pk %}" class="text-blue-600">Edit</a>
-                                <a href="{% url 'projects:task_delete' project.pk task.pk %}" class="text-red-600">Delete</a>
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="4" class="py-2 px-4 text-gray-500">No tasks in this project.</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
             </div>
         </div>
 
+        <!-- COMPARISON / PREDICTION -->
+        <div class="tab-content hidden animate-fade" id="tasks">
+            <div class="flex flex-col gap-6">
+                <div class="flex flex-row justify-between gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow hover:scale-105 transition w-2/3">
+                        <h3 class="text-lg font-semibold mb-4">Progress Comparison</h3>
+                        <div class="mb-4">
+                            <div class="flex justify-between text-sm mb-1">
+                                <span>Progress by Tasks</span>
+                                <span>{{ project.progress }}%</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-4">
+                                <div class="bg-blue-500 h-4 rounded-full" style="width: {{ project.progress }}%"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-sm mb-1">
+                                <span>Progress by Hours</span>
+                                <span>{{ hours_progress }}%</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-4">
+                                <div class="bg-green-500 h-4 rounded-full" style="width: {{ hours_progress }}%"></div>
+                            </div>
+                        </div>
+                        <div class="mt-4 text-sm">
+                            {% if deviation_status == "balanced" %}
+                                <span class="text-green-600 font-medium">Balanced project</span>
+                            {% elif deviation_status == "over_hours" %}
+                                <span class="text-red-600 font-medium">Risk: Consumption of hours exceeds progress</span>
+                            {% else %}
+                                <span class="text-yellow-600 font-medium">Low rate of hourly consumption</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow text-center hover:scale-105 w-1/3">
+                        <h3 class="text-lg font-semibold mb-2">Weekly Velocity</h3>
+                        <p class="text-3xl font-bold text-green-600">{{ velocity }} tasks</p>
+                    </div>
+                </div>
+                <div class="flex flex-row justify-between gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow overflow-x-auto hover:scale-105 transition w-2/3">
+                        <h3 class="text-lg font-semibold mb-4">Project Timeline</h3>
+                        <div class="flex justify-between text-sm mb-2">
+                            <span>Start: {{ timeline.start }}</span>
+                            <span>End: {{ timeline.end }}</span>
+                        </div>
+                        <div class="w-full bg-gray-200 h-4 rounded">
+                            <div class="h-4 rounded bg-blue-500" style="width: {{ project.progress }}%"></div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow overflow-x-auto hover:scale-105 transition w-1/3">
+                        <h3 class="text-lg font-semibold mb-2">Predicted Completion</h3>
+                        {% if predicted_date %}
+                            <p class="text-xl font-bold text-blue-600">{{ predicted_date }}</p>
+                        {% else %}
+                            <p class="text-gray-400">Not enough data</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -239,6 +249,52 @@
 <!-- Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-    // Misma lógica de Charts que antes
+    // Tasks por estado
+    new Chart(document.getElementById('tasksStatusChart'), {
+        type: 'doughnut',
+        data: {
+            labels: {{ tasks_by_status_labels }},
+            datasets: [{
+                label: 'Tasks',
+                data: {{ tasks_by_status_data }},
+                backgroundColor: ['#FBBF24', '#3B82F6', '#EF4444', '#10B981']
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+    });
+
+    // Productividad por usuario
+    new Chart(document.getElementById('productivityChart'), {
+        type: 'bar',
+        data: {
+            labels: {{ productivity_labels }},
+            datasets: [
+                { label: 'Completadas', data: {{ productivity_completed }}, backgroundColor: '#10B981' },
+                { label: 'Total', data: {{ productivity_total }}, backgroundColor: '#3B82F6' }
+            ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true, stepSize: 1 } } }
+    });
+
+    // Progreso del proyecto
+    new Chart(document.getElementById('projectProgressChart'), {
+        type: 'doughnut',
+        data: {
+            labels: {{ progress_labels }},
+            datasets: [{
+                label: 'Progreso',
+                data: {{ progress_data }},
+                backgroundColor: ['#10B981', '#E5E7EB'],
+                borderWidth: 1
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: function(ctx){ return ctx.label + ': ' + ctx.parsed + '%'; } } } } }
+    });
+
+    // Burndown
+    new Chart(document.getElementById('burndownChart'), {
+        type: 'line',
+        data: { labels: {{ burndown_labels|safe }}, datasets: [{ label: 'Remaining Hours', data: {{ burndown_data|safe }}, borderColor: '#EF4444', tension: 0.3 }] }
+    });
 </script>
 {% endblock content %}
