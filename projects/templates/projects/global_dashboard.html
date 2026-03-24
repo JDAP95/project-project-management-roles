@@ -1,6 +1,159 @@
 {% extends "base/_layout.html" %}
 
 {% block content %}
+<div class="max-w-7xl mx-auto px-4 py-8 space-y-8">
+
+    <!-- TITULO -->
+    <div class="flex flex-col md:flex-row md:justify-between md:items-center mb-6">
+        <h1 class="text-3xl font-bold text-gray-800">Projects Dashboard</h1>
+        <p class="text-gray-500 mt-2 md:mt-0">Overview of projects, team productivity and alerts</p>
+    </div>
+
+    <!-- KPIs -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4">
+        <div class="bg-white p-4 rounded-xl shadow hover:shadow-lg transition text-center">
+            <p class="text-sm text-gray-500">Total Tasks</p>
+            <p class="text-2xl font-bold text-gray-800">{{ total_tasks_global }}</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow hover:shadow-lg transition text-center">
+            <p class="text-sm text-gray-500">Completed Tasks</p>
+            <p class="text-2xl font-bold text-green-600">{{ completed_global }}</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow hover:shadow-lg transition text-center">
+            <p class="text-sm text-gray-500">In Progress</p>
+            <p class="text-2xl font-bold text-blue-600">{{ in_progress_global }}</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow hover:shadow-lg transition text-center">
+            <p class="text-sm text-gray-500">Overdue Tasks</p>
+            <p class="text-2xl font-bold text-red-600">{{ overdue_global }}</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow hover:shadow-lg transition text-center">
+            <p class="text-sm text-gray-500">Total Hours (Actual / Estimated)</p>
+            <p class="text-2xl font-bold text-gray-800">{{ total_actual_hours }} / {{ total_estimated_hours }}</p>
+        </div>
+    </div>
+
+    <!-- MAIN CONTENT: FILTROS + TABLA -->
+    <div class="flex flex-col lg:flex-row gap-6">
+
+        <!-- FILTROS -->
+        <div class="bg-white rounded-xl shadow p-6 w-full lg:w-1/5">
+            <form method="get" class="flex flex-col gap-4">
+                
+                <!-- STATUS -->
+                <div>
+                    <label for="status" class="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                    <select name="status" id="status" class="border rounded px-2 py-1 w-full">
+                        <option value="">Todos</option>
+                        <option value="planned" {% if status_filter == "planned" %}selected{% endif %}>Planned</option>
+                        <option value="active" {% if status_filter == "active" %}selected{% endif %}>Active</option>
+                        <option value="on_hold" {% if status_filter == "on_hold" %}selected{% endif %}>On Hold</option>
+                        <option value="completed" {% if status_filter == "completed" %}selected{% endif %}>Completed</option>
+                    </select>
+                </div>
+
+                <!-- ROLE -->
+                <div>
+                    <label for="role" class="block text-sm font-medium text-gray-700 mb-1">Role</label>
+                    <select name="role" id="role" class="border rounded px-2 py-1 w-full">
+                        <option value="">Todos</option>
+                        <option value="MANAGER" {% if role_filter == "MANAGER" %}selected{% endif %}>Manager</option>
+                        <option value="DEVELOPER" {% if role_filter == "DEVELOPER" %}selected{% endif %}>Developer</option>
+                        <option value="QA" {% if role_filter == "QA" %}selected{% endif %}>QA</option>
+                        <option value="DEVOPS" {% if role_filter == "DEVOPS" %}selected{% endif %}>DevOps</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="mt-2 px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+                    Aplicar
+                </button>
+            </form>
+        </div>
+
+        <!-- TABLA PROYECTOS -->
+        <div class="bg-white rounded-xl shadow p-6 flex-1 overflow-x-auto">
+            <table class="w-full text-center border-collapse">
+                <thead class="bg-gray-50 text-gray-600 uppercase text-sm">
+                    <tr>
+                        <th class="px-4 py-3 underline">Project</th>
+                        <th class="px-4 py-3 underline">Progress</th>
+                        <th class="px-4 py-3 underline">Overdue</th>
+                        <th class="px-4 py-3 underline">Team Productivity</th>
+                        <th class="px-4 py-3 underline">Alert</th>
+                    </tr>
+                </thead>
+                <tbody class="text-gray-700">
+                    {% for p in portfolio %}
+                    <tr class="hover:bg-[#f3e3d0] transition">
+                        <td class="px-3 py-2">
+                            <a href="{% url 'projects:dashboard' p.project.pk %}" class="font-semibold text-[#5e4d35] hover:text-[#dcb883]">
+                                {{ p.project.name }}
+                            </a>
+                        </td>
+                        <td class="px-3 py-2">{{ p.progress }}%</td>
+                        <td class="px-3 py-2">{{ p.overdue_tasks }}</td>
+                        <td class="px-3 py-2">{{ p.team_productivity }}%</td>
+                        <td class="px-3 py-2">
+                            <span class="inline-block w-4 h-4 rounded-full" style="background-color: {{ p.alert_color }};"></span>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="py-4 text-gray-400 italic">No projects found</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+
+    <!-- GRÁFICAS -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div class="bg-white pt-6 pb-10 px-6 rounded-xl shadow" style="height: 300px">
+            <h3 class="font-semibold mb-4">Progress Comparison</h3>
+            <canvas id="progressChart"></canvas>
+        </div>
+        <div class="bg-white pt-6 pb-10 px-6 rounded-xl shadow" style="height: 300px">
+            <h3 class="font-semibold mb-4">Risk (Overdue)</h3>
+            <canvas id="riskChart"></canvas>
+        </div>
+        <div class="bg-white pt-6 pb-10 px-6 rounded-xl shadow" style="height: 300px">
+            <h3 class="font-semibold mb-4">Team Productivity</h3>
+            <canvas id="productivityChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- CHART.JS -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+const chartOptions = { responsive: true, maintainAspectRatio: false };
+
+new Chart(document.getElementById('progressChart'), {
+    type: 'bar',
+    data: { labels: {{ portfolio_labels|safe }}, datasets: [{ label: 'Progress %', data: {{ portfolio_progress|safe }}, backgroundColor: '#3B82F6' }] },
+    options: chartOptions
+});
+
+new Chart(document.getElementById('riskChart'), {
+    type: 'bar',
+    data: { labels: {{ portfolio_labels|safe }}, datasets: [{ label: 'Overdue Tasks', data: {{ portfolio_overdue|safe }}, backgroundColor: '#EF4444' }] },
+    options: chartOptions
+});
+
+new Chart(document.getElementById('productivityChart'), {
+    type: 'bar',
+    data: { labels: {{ portfolio_labels|safe }}, datasets: [{ label: 'Team Productivity %', data: {{ portfolio_productivity|safe }}, backgroundColor: '#10B981' }] },
+    options: chartOptions
+});
+</script>
+
+{% endblock content %}
+
+{% comment %} {% extends "base/_layout.html" %}
+
+{% block content %}
 <div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
     <h1 class="text-2xl font-bold mb-6">Projects Dashboard</h1>
     <!-- KPIs agregados -->
@@ -28,7 +181,7 @@
     </div>
     <div class="flex flex-row gap-2">
         <!-- Filtros -->
-        <div class="bg-white rounded-xl shadow transition p-6 pb-2 w-1/4">    
+        <div class="bg-white rounded-xl shadow transition p-6 pb-2 w-1/6">    
             <form method="get" class="flex flex-col justify-center items-center align-center gap-4 mb-6">
                 {# Filtro por estado del proyecto #}
                 <div class="flex flex-row justify-between items-center gap-2 w-full">
@@ -60,7 +213,7 @@
                 </div>
             </form>
         </div>
-        <div class="bg-white p-4 rounded-xl shadow transition w-3/4">
+        <div class="bg-white p-4 rounded-xl shadow transition w-5/6">
             <!-- Tabla de proyectos con semáforo -->
             <table class="w-full text-center mb-6">
                 <thead>
@@ -143,4 +296,4 @@
             }
         });
     </script>
-{% endblock content %}
+{% endblock content %} {% endcomment %}

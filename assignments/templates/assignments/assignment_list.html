@@ -1,69 +1,138 @@
 {% extends "base/_layout.html" %}
 
 {% block content %}
-    <div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
-        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+<div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
+
+    <!-- HEADER -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <h1 class="text-3xl font-bold text-gray-800">Assignments</h1>
+            <p class="text-sm text-gray-500">Manage user roles across projects</p>
+        </div>
+
+        <a href="{% url "assignments:create" %}"
+           class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+            + New Assignment
+        </a>
+    </div>
+
+    <!-- FILTERS -->
+    <div class="bg-white rounded-xl shadow p-6">
+        <form method="get" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+
+            <!-- USER -->
             <div>
-                <h1 class="text-3xl font-bold text-gray-800">Assignments</h1>
+                <label class="block text-sm text-gray-700 mb-1">User</label>
+                <select name="user" class="w-full rounded-lg text-gray-600 border-gray-300 focus:ring-[#dcb883] focus:border-[#dcb883]">
+                    <option value="" class="text-gray-600">All users</option>
+                    {% for u in users %}
+                        <option value="{{ u.user__id }}" {% if request.GET.user == u.id|stringformat:"s" %}selected{% endif %}
+                            class="text-gray-500"
+                        >
+                            {{ u.user__username }}
+                        </option>
+                    {% endfor %}
+                </select>
             </div>
+
+            <!-- PROJECT -->
             <div>
-                <a href="{% url "assignments:create" %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
-                    New Assignment
+                <label class="block text-sm text-gray-700 mb-1">Project</label>
+                <select name="project" class="w-full rounded-lg text-gray-600 border-gray-300 focus:ring-[#dcb883] focus:border-[#dcb883]">
+                    <option value="" class="text-gray-600">All projects</option>
+                    {% for p in projects %}
+                        <option 
+                            value="{{ p.project__id }}"
+                            {% if request.GET.project == p.id|stringformat:"s" %}selected{% endif %}
+                            class="text-gray-500"
+                        >
+                            {{ p.project__name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- ROLE -->
+            <div>
+                <label class="block text-sm text-gray-700 mb-1">Role</label>
+                <select name="role" class="w-full rounded-lg text-gray-600 border-gray-300 focus:ring-[#dcb883] focus:border-[#dcb883]">
+                    <option value="" class="text-gray-600">All roles</option>
+                    {% for r in roles %}
+                        <option value="{{ r.role__id }}" {% if request.GET.role == r.id|stringformat:"s" %}selected{% endif %}
+                            class="text-gray-500"
+                        >
+                            {{ r.role__name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- ACTIONS -->
+            <div class="flex gap-2">
+                <button type="submit"
+                        class="w-full bg-[#5e4d35] text-white rounded-lg py-2 hover:bg-[#3e3323] hover:cursor-pointer transition">
+                    Filter
+                </button>
+
+                <a href="{% url "assignments:list" %}"
+                   class="w-full text-center border border-gray-300 rounded-lg py-2 hover:bg-gray-100 transition">
+                    Reset
                 </a>
             </div>
-        </div>
-        <div class="w-full bg-white rounded-xl shadow hover:shadow-lg transition p-6">
-            <form method="get" class="mb-4 flex justify-between gap-2">
-                
-                <select name="user">
-                    <option value="">All users</option>
-                    {% for u in assignments|dictsort:"user.username" %}
-                        <option value="{{ u.user.id }}">{{ u.user.username }}</option>
-                    {% endfor %}
-                </select>
 
-                <select name="project">
-                    <option value="">All projects</option>
-                    {% for a in assignments %}
-                        <option value="{{ a.project.id }}">{{ a.project.name }}</option>
-                    {% endfor %}
-                </select>
+        </form>
+    </div>
 
-                <select name="role">
-                    <option value="">All roles</option>
-                    {% for a in assignments %}
-                        <option value="{{ a.role.id }}">{{ a.role.name }}</option>
-                    {% endfor %}
-                </select>
-
-                <button type="submit" class="text-[#5e4d35] hover:text-[#dcb883] hover:cursor-pointer">Filter</button>
-
-            </form>
-        </div>
-        <table class="w-full bg-white rounded-xl shadow hover:shadow-lg transition">
-            <thead>
-                <tr class="text-[#dcb883]">
-                    <th class="py-6">ID</th>
-                    <th class="py-6">USER</th>
-                    <th class="py-6">ROLE</th>
-                    <th class="py-6">PROJECT</th>
-                    <th class="py-6">ACTIONS</th>
+    <!-- TABLE -->
+    <div class="bg-white rounded-xl shadow overflow-hidden">
+        <table class="w-full">
+            <thead class="bg-gray-50 text-[#dcb883] text-sm uppercase">
+                <tr>
+                    <th class="py-3 px-4 text-left">User</th>
+                    <th class="py-3 px-4 text-left">Role</th>
+                    <th class="py-3 px-4 text-left">Project</th>
+                    <th class="py-3 px-4 text-right">Actions</th>
                 </tr>
             </thead>
-            <tbody>
+
+            <tbody class="divide-y">
                 {% for assignment in assignments %}
-                    <tr class="text-center text-[#536b8f]">
-                        <td class="pb-6">{{ assignment.pk }}</td>
-                        <td class="pb-6">{{ assignment.user.username }}</td>
-                        <td class="pb-6">{{ assignment.role }}</td>
-                        <td class="pb-6">{{ assignment.project }}</td>
-                        <td class="pb-6">
-                            <a href="{% url "assignments:update" assignment.pk %}">Edit</a>
-                            <a href="{% url "assignments:delete" assignment.pk %}">Delete</a>
-                        </td>
-                    </tr>
+                <tr class="hover:bg-gray-50 transition">
+                    <td class="py-3 px-4 font-medium text-gray-800">
+                        {{ assignment.user.username }}
+                    </td>
+
+                    <td class="py-3 px-4">
+                        <span class="px-2 py-1 text-xs rounded-lg bg-blue-100 text-blue-700">
+                            {{ assignment.role }}
+                        </span>
+                    </td>
+
+                    <td class="py-3 px-4 text-gray-600">
+                        {{ assignment.project }}
+                    </td>
+
+                    <td class="py-3 px-4 text-right space-x-2">
+                        <a href="{% url "assignments:update" assignment.pk %}"
+                           class="text-sm text-blue-600 hover:underline">
+                            Edit
+                        </a>
+                        <a href="{% url "assignments:delete" assignment.pk %}"
+                           class="text-sm text-red-600 hover:underline">
+                            Delete
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="4" class="py-10 text-center text-gray-400">
+                        No assignments found
+                    </td>
+                </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
-{% endblock content %}
+
+</div>
+{% endblock %}

@@ -3,12 +3,17 @@
 {% block content %}
 <div class="max-w-4xl mx-auto mt-8">
 
-  <!-- Header -->
-  <h1 class="text-2xl font-bold text-gray-800 mb-6">Chats</h1>
+  <!-- HEADER -->
+  <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+      <h1 class="text-3xl font-bold text-gray-800">Chats</h1>
+      <a href="{% url 'projects:detail' project_id %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+          Back
+      </a>
+  </div>
 
   <!-- Chats públicos -->
-  <div class="mb-6">
-    <h2 class="text-lg font-semibold text-blue-400 mb-3">🌐 Public Chats</h2>
+  <div class="mb-8">
+    <h2 class="text-lg font-semibold text-blue-400 mb-6">🌐 Public Chats</h2>
     <div class="flex flex-col gap-3">
       {% for chat in chats %}
         {% if not chat.is_private %}
@@ -47,10 +52,10 @@
   <div>
     <div class="flex justify-between">
       <div>
-        <h2 class="text-lg font-semibold text-yellow-400 mb-3">🔒 Private chats</h2>
+        <h2 class="text-lg font-semibold text-yellow-400 mb-6">🔒 Private chats</h2>
       </div>
       <div>
-        <a href="" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+        <a href="{% url "messaging:chat_create" project_id=project_id %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
             New Chat
         </a>
       </div>
@@ -58,7 +63,7 @@
     <div class="flex flex-col gap-3">
       {% for chat in chats %}
         {% if chat.is_private %}
-        <a href="{% url 'messaging:chat_detail' chat.id %}" 
+        <a href="{% url 'messaging:chat_detail' project_id=project_id pk=chat.id %}" 
            class="flex items-center justify-between p-4 bg-gray-800 rounded-lg hover:bg-gray-700 hover:shadow-md transition-all">
           
           <div class="flex items-center gap-3">

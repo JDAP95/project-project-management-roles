@@ -1,27 +1,75 @@
-<div class="max-w-xl mx-auto p-6 bg-gray-900 rounded">
+{% extends "base/_layout.html" %}
 
-  <h2 class="text-xl mb-4">Nuevo chat privado</h2>
+{% block content %}
+<div class="max-w-2xl mx-auto my-10">
 
-  <form method="post" class="flex flex-col gap-4">
-    {% csrf_token %}
+  <div class="bg-white border rounded-2xl shadow-lg p-8">
 
-    <!-- Nombre opcional -->
-    <div>
-      <label class="block mb-1">Nombre del chat</label>
-      {{ form.name }}
+    <!-- HEADER -->
+    <div class="mb-6">
+      <h2 class="text-2xl font-bold text-gray-800">New Private Chat</h2>
+      <p class="text-sm text-gray-500 mt-1">
+        Start a private conversation with your team.
+      </p>
     </div>
 
-    <!-- Participantes -->
-    <div>
-      <label class="block mb-1">Selecciona participantes</label>
-      <div class="grid grid-cols-2 gap-2">
-        {{ form.participants }}
+    <form method="post" class="space-y-6">
+      {% csrf_token %}
+
+      <!-- NAME -->
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-2">
+          Chat name <span class="text-gray-400">(optional)</span>
+        </label>
+
+        <input type="text" name="name"
+          class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-[#dcb883] focus:outline-none"
+          placeholder="e.g. Backend discussion">
       </div>
-    </div>
 
-    <button class="bg-blue-600 px-4 py-2 rounded">
-      Crear chat
-    </button>
+      <!-- PARTICIPANTS -->
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-2">
+          Participants
+        </label>
 
-  </form>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 bg-gray-50 rounded-xl border">
+
+          {% for checkbox in form.participants %}
+            <label class="flex items-center gap-2 p-2 rounded-lg hover:bg-gray-100 cursor-pointer">
+
+              {{ checkbox.tag }}
+
+              <span class="text-sm text-gray-700">
+                {{ checkbox.choice_label }}
+              </span>
+
+            </label>
+          {% endfor %}
+
+        </div>
+
+        <p class="text-xs text-gray-400 mt-2">
+          Only users from this project are available.
+        </p>
+      </div>
+
+      <!-- ACTIONS -->
+      <div class="flex justify-end gap-3 pt-4 border-t">
+
+        <a href="{% url "messaging:chat_list" project_id %}" class="px-4 py-2 text-sm text-gray-500 hover:text-gray-800 transition">
+          Cancel
+        </a>
+
+        <button type="submit"
+          class="px-6 py-2 rounded-lg bg-[#dcb883] text-[#47474b] font-semibold shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition hover:cursor-pointer">
+          Create chat
+        </button>
+
+      </div>
+
+    </form>
+
+  </div>
 </div>
+{% endblock %}

@@ -40,6 +40,40 @@ class AssignmentList(LoginRequiredMixin, ListView):
 
         return queryset
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        user = self.request.user
+
+        my_projects = Assignment.objects.filter(
+            user=user
+        ).values_list("project", flat=True)
+
+        base_qs = Assignment.objects.filter(
+            project__in=my_projects
+        ).select_related("user", "role", "project")
+
+        # 👇 DATOS PARA FILTROS (sin duplicados)
+        context["users"] = (
+            base_qs.values("user__id", "user__username")
+            .distinct()
+            .order_by("user__username")
+        )
+
+        context["projects"] = (
+            base_qs.values("project__id", "project__name")
+            .distinct()
+            .order_by("project__name")
+        )
+
+        context["roles"] = (
+            base_qs.values("role__id", "role__name")
+            .distinct()
+            .order_by("role__name")
+        )
+
+        return context
+
 
 class AssignmentCreate(LoginRequiredMixin, CreateView):
     model = Assignment
@@ -87,7 +121,7 @@ class AssignmentUpdate(LoginRequiredMixin, UpdateView):
         # Verificamos si el usuario que intenta editar es manager del proyecto
         if not Assignment.objects.filter(
             user=request.user,
-            project=self.object.project,
+            project=assignment.project,
             role=manager_role
         ).exists():
             raise PermissionDenied("Solo el manager del proyecto puede editar este assignment.")

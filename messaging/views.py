@@ -42,13 +42,24 @@ class ChatDetail(LoginRequiredMixin, DetailView):
                 content=content
             )
 
-        return redirect("chat_detail", pk=chat.id)
+        return redirect("messaging:chat_detail", project_id=chat.project.id, pk=chat.id)
     
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['project_id'] = self.kwargs['project_id']
+        return context
+    
+
+from projects.models import Project
+from django.shortcuts import redirect
 
 class ChatPrivateCreate(LoginRequiredMixin, CreateView):
     model = Chat
     form_class = PrivateChatForm
     template_name = "messaging/chat_form.html"
+
+    def get_project(self):
+        return Project.objects.get(pk=self.kwargs["project_id"])
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -65,4 +76,13 @@ class ChatPrivateCreate(LoginRequiredMixin, CreateView):
         participants = form.cleaned_data["participants"]
         chat.participants.add(self.request.user, *participants)
 
-        return redirect("chat_detail", pk=chat.id)
+        return redirect(
+            "messaging:chat_detail",
+            project_id=self.kwargs["project_id"],
+            pk=chat.id
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['project_id'] = self.kwargs['project_id']
+        return context

@@ -21,5 +21,5 @@ class PrivateChatForm(forms.ModelForm):
 
         if project:
             self.fields["participants"].queryset = User.objects.filter(
-                assignment__project=project
+                assignments__project=project
             ).distinct()

@@ -1,63 +1,104 @@
 {% extends "base/_layout.html" %}
 
 {% block content %}
-<div class="flex h-[80vh] max-w-6xl mx-auto my-8 border rounded shadow-lg bg-gray-900">
+<div class="flex h-[80vh] max-w-6xl mx-auto my-8 border rounded-2xl shadow-lg bg-white overflow-hidden">
 
-  <!-- Sidebar de miembros -->
-  <div class="w-64 bg-gray-800 p-4 border-r border-gray-700 flex flex-col">
-    <h3 class="text-white font-semibold mb-4">Members</h3>
-    <ul class="space-y-2 overflow-y-auto flex-1">
+  <!-- SIDEBAR -->
+  <div class="w-64 bg-gray-50 border-r flex flex-col">
+
+    <div class="p-4 border-b">
+      <h3 class="text-gray-700 font-semibold">Members</h3>
+    </div>
+
+    <ul class="space-y-2 overflow-y-auto flex-1 p-3">
       {% for member in chat.participants.all %}
-        <li class="flex items-center gap-2 p-2 rounded hover:bg-gray-700">
-          <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-semibold">
-            {{ member.username|slice:":1"|upper }}
+        <li class="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-100 transition">
+
+          <div class="relative">
+            <div class="w-9 h-9 rounded-full bg-[#dcb883] flex items-center justify-center text-sm font-bold text-[#47474b]">
+              {{ member.username|slice:":1"|upper }}
+            </div>
+            <span class="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 border-2 border-white rounded-full"></span>
           </div>
-          <span class="text-gray-100">{{ member.username }}</span>
+
+          <span class="text-gray-700 text-sm">{{ member.username }}</span>
         </li>
       {% empty %}
-        <li class="text-gray-400">No members yet.</li>
+        <li class="text-gray-400 text-sm">No members yet.</li>
       {% endfor %}
     </ul>
   </div>
 
-  <!-- Chat principal -->
+  <!-- CHAT -->
   <div class="flex-1 flex flex-col">
 
-    <!-- Header -->
-    <div class="flex items-center justify-between p-4 border-b border-gray-700">
-      <h2 class="text-lg font-semibold text-white">{{ chat.name }}</h2>
-      <span class="text-sm text-gray-400">{{ chat.project.name }}</span>
+    <!-- HEADER -->
+    <div class="flex items-center justify-between px-6 py-4 border-b bg-gray-50">
+      <div>
+        <h2 class="text-lg font-semibold text-gray-800">{{ chat.name }}</h2>
+        <p class="text-xs text-gray-500">{{ chat.project.name }}</p>
+      </div>
+      <div>
+        <a href="{% url 'messaging:chat_list' project_id %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+          Back
+        </a>
+      </div>
     </div>
 
-    <!-- Mensajes -->
-    <div id="messages" class="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-800">
+    <!-- MENSAJES -->
+    <div id="messages" class="flex-1 overflow-y-auto px-6 py-4 space-y-6 bg-gray-50">
+
       {% for message in chat.messages.all %}
-        <div class="flex {% if message.sender == user %}justify-end{% else %}justify-start{% endif %}">
-          <div class="max-w-xs md:max-w-md px-4 py-2 rounded-lg 
-                      {% if message.sender == user %}bg-blue-600 text-white{% else %}bg-gray-700 text-gray-100{% endif %} shadow">
-            <div class="flex items-center justify-between mb-1">
-              <span class="font-semibold text-sm">{{ message.sender.username }}</span>
-              <span class="text-xs text-gray-300">{{ message.created_at|date:"H:i" }}</span>
-            </div>
-            <p class="text-sm wrap-break-words">{{ message.content }}</p>
+        <div class="flex items-end gap-2 {% if message.sender == user %}justify-end{% else %}justify-start{% endif %}">
+
+          {% if message.sender != user %}
+          <!-- Avatar -->
+          <div class="w-8 h-8 rounded-full bg-[#dcb883] flex items-center justify-center text-xs font-bold text-[#47474b]">
+            {{ message.sender.username|slice:":1"|upper }}
           </div>
+          {% endif %}
+
+          <!-- Burbuja -->
+          <div class="relative max-w-xs md:max-w-md px-4 py-2 rounded-2xl shadow-sm
+            {% if message.sender == user %}
+              bg-[#dcb883] text-[#47474b] rounded-br-none
+            {% else %}
+              bg-white border text-gray-800 rounded-bl-none
+            {% endif %}
+          ">
+
+            <div class="flex justify-between items-center mb-1 gap-2">
+              <span class="text-xs font-semibold">
+                {{ message.sender.username }}
+              </span>
+              <span class="text-[10px] text-gray-400">
+                {{ message.created_at|date:"H:i" }}
+              </span>
+            </div>
+
+            <p class="text-sm wrap-break-words">
+              {{ message.content }}
+            </p>
+          </div>
+
         </div>
-      {% empty %}
-        <p class="text-center text-gray-400 mt-4">No hay mensajes todavía. Sé el primero en escribir.</p>
       {% endfor %}
+
     </div>
 
-    <!-- Input -->
-    <form method="post" class="flex items-center p-4 border-t border-gray-700 gap-2 bg-gray-900">
+    <!-- INPUT -->
+    <form method="post" class="px-6 py-4 border-t bg-white flex items-center gap-3">
       {% csrf_token %}
+
       <input 
         type="text" 
-        name="content" 
-        class="flex-1 px-4 py-2 rounded-full bg-gray-800 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+        name="content"
         placeholder="Escribe un mensaje..."
-        autocomplete="off"
+        class="flex-1 px-4 py-2 rounded-full border focus:outline-none focus:ring-2 focus:ring-[#dcb883]"
       >
-      <button type="submit" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 rounded-full text-white font-semibold shadow">
+
+      <button type="submit"
+        class="px-5 py-2 rounded-full bg-[#dcb883] text-[#47474b] font-semibold shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
         Enviar
       </button>
     </form>
@@ -65,9 +106,8 @@
   </div>
 </div>
 
-<!-- Scroll automático -->
 <script>
   const messagesDiv = document.getElementById('messages');
   messagesDiv.scrollTop = messagesDiv.scrollHeight;
 </script>
-{% endblock content %}
+{% endblock %}

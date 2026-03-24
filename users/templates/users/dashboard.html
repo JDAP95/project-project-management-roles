@@ -1,0 +1,73 @@
+{% extends "base/_layout.html" %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-6 py-10">
+
+    <!-- HEADER -->
+    <div class="mb-8">
+        <h1 class="text-2xl font-bold text-gray-800">My Dashboard</h1>
+        <p class="text-gray-400 text-sm">Overview of your activity</p>
+    </div>
+
+    <!-- KPIs -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-10">
+
+        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg">
+            <p class="text-gray-600 text-sm">Tasks</p>
+            <p class="text-2xl font-bold text-gray-400">{{ total_tasks }}</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg">
+            <p class="text-gray-600 text-sm">Completed</p>
+            <p class="text-2xl font-bold text-green-400">{{ completed_tasks }}</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg">
+            <p class="text-gray-600 text-sm">In Progress</p>
+            <p class="text-2xl font-bold text-yellow-400">{{ in_progress_tasks }}</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg">
+            <p class="text-gray-600 text-sm">Hours</p>
+            <p class="text-2xl font-bold text-blue-400">{{ total_hours }}</p>
+        </div>
+
+    </div>
+
+    <!-- GRID -->
+    <div class="grid md:grid-cols-2 gap-8">
+
+        <!-- TASKS -->
+        <div class="bg-white p-6 rounded-xl hover:shadow-xl">
+            <h2 class="text-gray-700 font-semibold mb-4">My Tasks</h2>
+
+            {% for task in tasks %}
+                <div class="mb-3 p-3 rounded-lg bg-gray-800 flex justify-between items-center">
+                    <div>
+                        <p class="text-sm text-white">{{ task.title }}</p>
+                        <p class="text-xs text-gray-400">{{ task.project.name }}</p>
+                    </div>
+                    <span class="text-xs text-gray-400">{{ task.status }}</span>
+                </div>
+            {% empty %}
+                <p class="text-gray-500 text-sm">No tasks</p>
+            {% endfor %}
+        </div>
+
+        <!-- PROJECTS -->
+        <div class="bg-white p-6 rounded-xl hover:shadow-xl">
+            <h2 class="text-gray-700 font-semibold mb-4">My Projects</h2>
+
+            {% for project in projects %}
+                <div class="mb-3 p-3 rounded-lg bg-gray-200">
+                    <p class="text-sm text-gray-700">{{ project.name }}</p>
+                </div>
+            {% empty %}
+                <p class="text-gray-500 text-sm">No projects</p>
+            {% endfor %}
+        </div>
+
+    </div>
+
+</div>
+{% endblock %}

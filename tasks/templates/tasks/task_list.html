@@ -1,40 +1,93 @@
 {% extends "base/_layout.html" %}
 
 {% block content %}
-    <div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
-        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-                <h1 class="text-3xl font-bold text-gray-800">Tasks</h1>
-            </div>
-            <div>
-                <a href="" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
-                    New Task
-                </a>
-            </div>
-        </div>
-        <table class="w-full bg-white rounded-xl shadow hover:shadow-lg transition">
-            <thead>
-                <tr class="text-[#dcb883]">
-                    <th class="py-6">TITLE</th>
-                    <th class="py-6">PROJECT</th>
-                    <th class="py-6">STATUS</th>
-                    <th class="py-6">PRIORITY</th>
-                    <th class="py-6">ACTIONS</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for task in tasks %}
-                    <tr class="text-center text-[#536b8f]">
-                        <td class="pb-6">{{ task.title }}</td>
-                        <td class="pb-6">{{ task.project.name }}</td>
-                        <td class="pb-6">{{ task.status }}</td>
-                        <td class="pb-6">{{ task.priority }}</td>
-                        <td class="pb-6">
-                            <a href="{% url "tasks:detail" task.pk %}">View</a>
-                        </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+<div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
+
+    <!-- HEADER -->
+    <div>
+        <h1 class="text-3xl font-bold text-gray-800">Tasks</h1>
     </div>
+
+    <!-- FILTRO -->
+    <form method="get" class="flex flex-col md:flex-row gap-3 md:items-center md:justify-between bg-white p-4 rounded-xl shadow">
+
+        <div class="flex gap-3">
+
+            <select name="project" class="px-4 py-2 border rounded-lg text-gray-700">
+                <option value="" class="text-gray-600">All projects</option>
+                {% for assignment in projects %}
+                    <option value="{{ assignment.project.id }}" class="text-gray-500"
+                        {% if request.GET.project|default:'' == assignment.project.id|stringformat:"s" %}selected{% endif %}>
+                        {{ assignment.project.name }}
+                    </option>
+                {% endfor %}
+            </select>
+
+
+            <button type="submit"
+                class="px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+                Filter
+            </button>
+
+        </div>
+
+        {% if request.GET.project %}
+            <a href="{% url 'tasks:list' %}" 
+               class="text-sm text-gray-500 hover:text-gray-800 transition">
+                Limpiar filtro
+            </a>
+        {% endif %}
+
+    </form>
+
+    <!-- TABLA -->
+    <table class="w-full bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden">
+        <thead>
+            <tr class="text-[#dcb883] border-b">
+                <th class="py-4">TITLE</th>
+                <th class="py-4">PROJECT</th>
+                <th class="py-4">STATUS</th>
+                <th class="py-4">PRIORITY</th>
+                <th class="py-4">ACTIONS</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for task in tasks %}
+                <tr class="text-center text-[#536b8f] border-b hover:bg-gray-50 transition">
+                    <td class="py-4 font-medium">{{ task.title }}</td>
+                    <td class="py-4">{{ task.project.name }}</td>
+
+                    <!-- STATUS BADGE -->
+                    <td class="py-4">
+                        <span class="px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-600">
+                            {{ task.status }}
+                        </span>
+                    </td>
+
+                    <!-- PRIORITY BADGE -->
+                    <td class="py-4">
+                        <span class="px-2 py-1 rounded-full text-xs bg-purple-100 text-purple-600">
+                            {{ task.priority }}
+                        </span>
+                    </td>
+
+                    <td class="py-4">
+                        <a href="{% url "tasks:detail" task.pk %}" 
+                           class="text-sm text-blue-600 hover:underline">
+                            View
+                        </a>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="5" class="py-6 text-gray-400 text-center">
+                        No hay tareas disponibles
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+</div>
 {% endblock content %}

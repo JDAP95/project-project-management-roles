@@ -15,9 +15,36 @@ class TaskList(LoginRequiredMixin, ListView):
     context_object_name = "tasks"
 
     def get_queryset(self):
-        my_projects = Assignment.objects.filter(user=self.request.user).values_list("project", flat=True)
+        # IDs de proyectos donde el usuario tiene asignación
+        my_projects = Assignment.objects.filter(
+            user=self.request.user
+        ).values_list("project", flat=True)
 
-        return Task.objects.filter(project__in=my_projects).select_related("project", "assigned_to", "created_by")
+        queryset = Task.objects.filter(
+            project__in=my_projects
+        ).select_related("project", "assigned_to", "created_by")
+
+        project_id = self.request.GET.get("project")
+        if project_id:
+            try:
+                project_id = int(project_id)
+                # Solo filtrar si pertenece al usuario
+                if project_id in my_projects:
+                    queryset = queryset.filter(project_id=project_id)
+                else:
+                    queryset = queryset.none()  # evitar filtrar proyectos de otros
+            except ValueError:
+                pass  # ignorar valores no válidos
+
+        return queryset
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # Proyectos para el select
+        context["projects"] = Assignment.objects.filter(
+            user=self.request.user
+        ).select_related("project").distinct()
+        return context
     
 
 class TaskDetail(LoginRequiredMixin, DetailView):

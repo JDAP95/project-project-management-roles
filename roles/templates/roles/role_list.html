@@ -1,37 +1,80 @@
 {% extends "base/_layout.html" %}
 
 {% block content %}
-    <div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
-        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-                <h1 class="text-3xl font-bold text-gray-800">Roles</h1>
-            </div>
-            <div>
-                <a href="{% url "roles:create" %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
-                    New Role
-                </a>
-            </div>
+<div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
+
+    <!-- HEADER -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <h1 class="text-3xl font-bold text-gray-800">Roles</h1>
+            <p class="text-sm text-gray-500">Define permissions and responsibilities</p>
         </div>
-        <table class="w-full bg-white rounded-xl shadow hover:shadow-lg transition">
-            <thead>
-                <tr class="text-[#dcb883]">
-                    <th class="py-6">NAME</th>
-                    <th class="py-6">DESCRIPTION</th>
-                    <th class="py-6">ACTIONS</th>
+
+        <a href="{% url "roles:create" %}"
+           class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+            + New Role
+        </a>
+    </div>
+
+    <!-- TABLE -->
+    <div class="bg-white rounded-xl shadow overflow-hidden">
+
+        <table class="w-full">
+            <!-- HEADER -->
+            <thead class="bg-gray-50 text-[#dcb883] text-sm uppercase">
+                <tr>
+                    <th class="py-3 px-4 text-left">Role</th>
+                    <th class="py-3 px-4 text-left">Description</th>
+                    <th class="py-3 px-4 text-right">Actions</th>
                 </tr>
             </thead>
-            <tbody>
+
+            <!-- BODY -->
+            <tbody class="divide-y">
                 {% for role in roles %}
-                    <tr class="text-center text-[#536b8f]">
-                        <td class="pb-6">{{ role.name }}</td>
-                        <td class="pb-6">{{ role.description }}</td>
-                        <td class="pb-6">
-                            <a href="{% url "roles:update" role.pk %}">Edit</a>
-                            <a href="{% url "roles:delete" role.pk %}">Delete</a>
-                        </td>
-                    </tr>
+                <tr class="hover:bg-gray-50 transition">
+
+                    <!-- NAME -->
+                    <td class="py-3 px-4 font-medium text-gray-800">
+                        <span class="px-2 py-1 text-xs rounded-lg bg-purple-100 text-purple-700">
+                            {{ role.name }}
+                        </span>
+                    </td>
+
+                    <!-- DESCRIPTION -->
+                    <td class="py-3 px-4 text-gray-600">
+                        {% if role.description %}
+                            {{ role.description }}
+                        {% else %}
+                            <span class="text-gray-400 italic">No description</span>
+                        {% endif %}
+                    </td>
+
+                    <!-- ACTIONS -->
+                    <td class="py-3 px-4 text-right space-x-3">
+                        <a href="{% url "roles:update" role.pk %}"
+                           class="text-sm text-blue-600 hover:underline">
+                            Edit
+                        </a>
+
+                        <a href="{% url "roles:delete" role.pk %}"
+                           class="text-sm text-red-600 hover:underline">
+                            Delete
+                        </a>
+                    </td>
+
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="3" class="py-10 text-center text-gray-400">
+                        No roles created yet
+                    </td>
+                </tr>
                 {% endfor %}
             </tbody>
+
         </table>
     </div>
-{% endblock content %}
+
+</div>
+{% endblock %}

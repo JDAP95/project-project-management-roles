@@ -1,27 +1,64 @@
 <header class="bg-gray-700 text-white shadow-md">
     <div class="max-w-7xl mx-auto p-4 flex justify-between items-center">
+
+        <!-- LOGO -->
         <div>
-            <h1>JDPROTEAM</h1>
+            <a href="{% url "projects:global_dashboard" %}">
+                <h1 class="font-bold">JDPROTEAM</h1>
+            </a>
         </div>
+
+        <!-- NAV -->
         <nav>
             <ul class="md:flex justify-between items-center gap-8">
+
                 {% if user.is_authenticated %}
-                    <li><a href="{% url "projects:global_dashboard" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Projects Dashboard</a></li>
+
+                    <li><a href="{% url "projects:global_dashboard" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Global Dashboard</a></li>
                     <li><a href="{% url "projects:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Projects</a></li>
                     <li><a href="{% url "tasks:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Tasks</a></li>
                     <li><a href="{% url "assignments:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Assignments</a></li>
                     <li><a href="{% url "roles:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Roles</a></li>
-                    <li>
-                        <form action="{% url "users:logout" %}" method="post">
-                            {% csrf_token %}
-                            <button type="submit" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition hover:cursor-pointer">
-                                Sign Out
-                            </button>
-                        </form>
+
+                    <li class="relative group">
+                        <!-- BOTÓN USUARIO -->
+                        <div class="flex items-center gap-2 cursor-pointer px-2 py-1">
+                            <div class="w-8 h-8 rounded-full bg-[#dcb883] flex items-center justify-center text-sm font-bold text-[#47474b]">
+                                {{ request.user.username|first|upper }}
+                            </div>
+                            <span class="text-sm">{{ request.user.username }}</span>
+                            <span class="text-xs">▾</span>
+                        </div>
+
+                        <!-- DROPDOWN -->
+                        <div class="absolute right-0 top-full mt-0 w-44 bg-white text-gray-700 rounded-lg shadow-lg
+                                    opacity-0 invisible group-hover:opacity-100 group-hover:visible
+                                    transition duration-200 z-50">
+
+                            <a href="{% url 'users:user-dashboard' %}"
+                            class="block px-4 py-2 text-sm hover:bg-gray-100">
+                                My Dashboard
+                            </a>
+
+                            <form action="{% url 'users:logout' %}" method="post">
+                                {% csrf_token %}
+                                <button type="submit"
+                                        class="w-full text-left px-4 py-2 text-sm text-red-500 hover:bg-gray-100 hover:cursor-pointer">
+                                    Logout
+                                </button>
+                            </form>
+                        </div>
                     </li>
+
                 {% else %}
-                    <li><a href="{% url "users:register" %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">Register</a></li>
+                    <li>
+                        <a href="{% url "users:register" %}"
+                           class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+                            Register
+                        </a>
+                    </li>
                 {% endif %}
+
             </ul>
         </nav>
     </div>
