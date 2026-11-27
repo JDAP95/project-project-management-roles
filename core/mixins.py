@@ -14,6 +14,9 @@ from .permissions import (
     get_accessible_tasks,
     get_manageable_tasks,
     get_updatable_tasks,
+    get_accessible_chats,
+    get_accessible_messages,
+    can_create_private_chat,
 )
 
 
@@ -167,6 +170,56 @@ class TaskProgressMixin(LoginRequiredMixin):
 
     def get_queryset(self):
         return get_updatable_tasks(
+            user=self.request.user,
+            queryset=super().get_queryset(),
+        )
+
+
+# ==========================================================
+# MESSAGING PERMISSIONS
+# ==========================================================
+
+
+class PrivateChatCreateMixin(UserPassesTestMixin):
+    """Restricts private chat creation to authorized project users."""
+
+    def get_project(self):
+        raise NotImplementedError(
+            "Subclasses must implement get_project()."
+        )
+
+    def test_func(self) -> bool:
+        user = self.request.user
+
+        if not user.is_authenticated:
+            return False
+
+        if not user.is_active:
+            return False
+
+        project = self.get_project()
+
+        return can_create_private_chat(
+            user=user,
+            project=project,
+        )
+
+
+class ChatAccessMixin(LoginRequiredMixin):
+    """Restricts access to authorized public and private chats."""
+
+    def get_queryset(self):
+        return get_accessible_chats(
+            user=self.request.user,
+            queryset=super().get_queryset(),
+        )
+
+
+class MessageAccessMixin(LoginRequiredMixin):
+    """Restricts access to messages in accessible chats."""
+
+    def get_queryset(self):
+        return get_accessible_messages(
             user=self.request.user,
             queryset=super().get_queryset(),
         )

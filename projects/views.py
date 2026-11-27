@@ -9,6 +9,7 @@ from django.views.generic import ListView, DetailView, CreateView, UpdateView, D
 from django.contrib.auth.mixins import LoginRequiredMixin
 from core.mixins import ManagerRequiredMixin, ProjectAccessMixin, ProjectManagementMixin
 from core.permissions import get_accessible_projects, get_manageable_projects, get_manageable_tasks, get_updatable_tasks
+from messaging.services import get_or_create_public_chat
 from django.urls import reverse_lazy
 from django.db.models import Avg
 from django.db import transaction
@@ -101,6 +102,10 @@ class ProjectCreate(ManagerRequiredMixin, CreateView):
             user=self.request.user,
             project=self.object,
             role=manager_role,
+        )
+
+        get_or_create_public_chat(
+            project=self.object,
         )
 
         return response

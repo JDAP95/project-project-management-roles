@@ -1,113 +1,536 @@
 {% extends "base/_layout.html" %}
+{% load widget_tweaks %}
 
 {% block content %}
-<div class="flex h-[80vh] max-w-6xl mx-auto my-8 border rounded-2xl shadow-lg bg-white overflow-hidden">
 
-  <!-- SIDEBAR -->
-  <div class="w-64 bg-gray-50 border-r flex flex-col">
+<div class="max-w-6xl mx-auto my-8 px-4">
 
-    <div class="p-4 border-b">
-      <h3 class="text-gray-700 font-semibold">Members</h3>
-    </div>
+    <div class="flex flex-col md:flex-row
+                h-[80vh] min-h-120
+                border border-gray-200 rounded-2xl
+                shadow-lg bg-white overflow-hidden">
 
-    <ul class="space-y-2 overflow-y-auto flex-1 p-3">
-      {% for member in chat.participants.all %}
-        <li class="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-100 transition">
 
-          <div class="relative">
-            <div class="w-9 h-9 rounded-full bg-[#dcb883] flex items-center justify-center text-sm font-bold text-[#47474b]">
-              {{ member.username|slice:":1"|upper }}
-            </div>
-            <span class="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 border-2 border-white rounded-full"></span>
-          </div>
+        <!-- PARTICIPANTS SIDEBAR -->
+        <aside class="hidden md:flex md:w-64 shrink-0
+                      bg-gray-50 border-r border-gray-200
+                      flex-col">
 
-          <span class="text-gray-700 text-sm">{{ member.username }}</span>
-        </li>
-      {% empty %}
-        <li class="text-gray-400 text-sm">No members yet.</li>
-      {% endfor %}
-    </ul>
-  </div>
+            <!-- SIDEBAR HEADER -->
+            <div class="p-4 border-b border-gray-200">
 
-  <!-- CHAT -->
-  <div class="flex-1 flex flex-col">
+                <h2 class="text-gray-800 font-semibold">
 
-    <!-- HEADER -->
-    <div class="flex items-center justify-between px-6 py-4 border-b bg-gray-50">
-      <div>
-        <h2 class="text-lg font-semibold text-gray-800">{{ chat.name }}</h2>
-        <p class="text-xs text-gray-500">{{ chat.project.name }}</p>
-      </div>
-      <div>
-        <a href="{% url 'messaging:chat_list' project_id %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
-          Back
-        </a>
-      </div>
-    </div>
+                    {% if chat.is_private %}
+                        Participants
+                    {% else %}
+                        Project Members
+                    {% endif %}
 
-    <!-- MENSAJES -->
-    <div id="messages" class="flex-1 overflow-y-auto px-6 py-4 space-y-6 bg-gray-50">
+                </h2>
 
-      {% for message in chat.messages.all %}
-        <div class="flex items-end gap-2 {% if message.sender == user %}justify-end{% else %}justify-start{% endif %}">
+                <p class="text-xs text-gray-500 mt-1">
+                    {{ chat_participants|length }}
+                    member{{ chat_participants|length|pluralize }}
+                </p>
 
-          {% if message.sender != user %}
-          <!-- Avatar -->
-          <div class="w-8 h-8 rounded-full bg-[#dcb883] flex items-center justify-center text-xs font-bold text-[#47474b]">
-            {{ message.sender.username|slice:":1"|upper }}
-          </div>
-          {% endif %}
-
-          <!-- Burbuja -->
-          <div class="relative max-w-xs md:max-w-md px-4 py-2 rounded-2xl shadow-sm
-            {% if message.sender == user %}
-              bg-[#dcb883] text-[#47474b] rounded-br-none
-            {% else %}
-              bg-white border text-gray-800 rounded-bl-none
-            {% endif %}
-          ">
-
-            <div class="flex justify-between items-center mb-1 gap-2">
-              <span class="text-xs font-semibold">
-                {{ message.sender.username }}
-              </span>
-              <span class="text-[10px] text-gray-400">
-                {{ message.created_at|date:"H:i" }}
-              </span>
             </div>
 
-            <p class="text-sm wrap-break-words">
-              {{ message.content }}
-            </p>
-          </div>
 
-        </div>
-      {% endfor %}
+            <!-- PARTICIPANTS LIST -->
+            <ul class="space-y-2 overflow-y-auto flex-1 p-3">
+
+                {% for member in chat_participants %}
+
+                    <li class="flex items-center gap-3 p-2
+                               rounded-lg hover:bg-gray-100
+                               transition">
+
+                        <!-- AVATAR -->
+                        <div class="w-9 h-9 shrink-0 rounded-full
+                                    bg-[#dcb883] text-[#47474b]
+                                    flex items-center justify-center
+                                    text-sm font-bold">
+
+                            {{ member.username|slice:":1"|upper }}
+
+                        </div>
+
+
+                        <!-- MEMBER INFORMATION -->
+                        <div class="min-w-0">
+
+                            <p class="text-gray-700 text-sm
+                                      font-medium break-all">
+
+                                {{ member.username }}
+
+                                {% if member.pk == user.pk %}
+
+                                    <span class="text-xs
+                                                 text-gray-400">
+                                        (You)
+                                    </span>
+
+                                {% endif %}
+
+                            </p>
+
+                            {% if not member.is_active %}
+
+                                <span class="text-xs text-red-500">
+                                    Inactive account
+                                </span>
+
+                            {% elif member.job_title %}
+
+                                <p class="text-xs text-gray-500
+                                          truncate">
+
+                                    {{ member.job_title }}
+
+                                </p>
+
+                            {% endif %}
+
+                        </div>
+
+                    </li>
+
+                {% empty %}
+
+                    <li class="text-gray-500 text-sm
+                               text-center py-4">
+
+                        No members available.
+
+                    </li>
+
+                {% endfor %}
+
+            </ul>
+
+
+            <!-- SIDEBAR FOOTER -->
+            <div class="p-4 border-t border-gray-200">
+
+                {% if chat.is_private %}
+
+                    <p class="text-xs text-gray-500">
+                        Access is restricted to authorized
+                        participants.
+                    </p>
+
+                {% else %}
+
+                    <p class="text-xs text-gray-500">
+                        Available to authorized project users.
+                    </p>
+
+                {% endif %}
+
+            </div>
+
+        </aside>
+
+
+        <!-- CHAT AREA -->
+        <main class="flex-1 flex flex-col min-w-0 min-h-0">
+
+
+            <!-- CHAT HEADER -->
+            <header class="flex flex-wrap items-center
+                           justify-between gap-3
+                           px-4 sm:px-6 py-4
+                           border-b border-gray-200 bg-gray-50">
+
+                <div class="flex items-center gap-3 min-w-0">
+
+                    <!-- CHAT ICON -->
+                    <div class="w-11 h-11 shrink-0 rounded-full
+                                flex items-center justify-center
+                                text-xl
+                                {% if chat.is_private %}
+                                    bg-amber-100
+                                {% else %}
+                                    bg-blue-100
+                                {% endif %}"
+                         aria-hidden="true">
+
+                        {% if chat.is_private %}
+                            🔒
+                        {% else %}
+                            🌐
+                        {% endif %}
+
+                    </div>
+
+
+                    <!-- CHAT INFORMATION -->
+                    <div class="min-w-0">
+
+                        <h1 class="text-lg font-semibold
+                                   text-gray-800 wrap-break-words">
+
+                            {% if chat.is_private %}
+
+                                {{ chat.name|default:"Private Chat" }}
+
+                            {% else %}
+
+                                {{ chat.name|default:"Public Chat" }}
+
+                            {% endif %}
+
+                        </h1>
+
+                        <p class="text-xs text-gray-500">
+
+                            {{ project.name }}
+
+                        </p>
+
+                        <p class="text-xs text-gray-500 mt-1">
+
+                            {% if chat.is_private %}
+                                Private conversation
+                            {% else %}
+                                Public conversation
+                            {% endif %}
+
+                            · {{ chat_participants|length }}
+                            member{{ chat_participants|length|pluralize }}
+
+                        </p>
+
+                    </div>
+
+                </div>
+
+
+                <!-- BACK BUTTON -->
+                <a href="{% url 'messaging:chat_list' project_id=project.pk %}"
+                   class="inline-flex items-center justify-center
+                          px-4 py-2 bg-[#dcb883] text-[#47474b]
+                          rounded-lg shadow hover:bg-[#5e4d35]
+                          hover:text-[#b4b4b6] transition">
+
+                    Back to Chats
+
+                </a>
+
+            </header>
+
+
+            <!-- MOBILE PARTICIPANTS -->
+            <details class="md:hidden shrink-0
+                            border-b border-gray-200
+                            bg-white px-4 py-3">
+
+                <summary class="text-sm font-medium
+                                text-gray-700 cursor-pointer">
+
+                    View Members
+
+                </summary>
+
+                <div class="max-h-32 overflow-y-auto
+                            flex flex-wrap gap-2 mt-3">
+
+                    {% for member in chat_participants %}
+
+                        <span class="px-3 py-1 rounded-full
+                                     bg-gray-100 text-gray-700
+                                     text-xs break-all">
+
+                            {{ member.username }}
+
+                            {% if member.pk == user.pk %}
+                                (You)
+                            {% endif %}
+
+                        </span>
+
+                    {% empty %}
+
+                        <p class="text-xs text-gray-500">
+                            No members available.
+                        </p>
+
+                    {% endfor %}
+
+                </div>
+
+            </details>
+
+
+            <!-- CHAT MESSAGES -->
+            <div id="chat-messages"
+                 role="log"
+                 aria-label="Conversation messages"
+                 class="flex-1 min-h-0 overflow-y-auto
+                        px-4 sm:px-6 py-6 space-y-5 bg-gray-50">
+
+                {% for message in chat_messages %}
+
+
+                    <!-- DATE SEPARATOR -->
+                    {% ifchanged message.timestamp|date:"Y-m-d" %}
+
+                        <div class="flex items-center gap-3 my-4">
+
+                            <div class="flex-1 h-px
+                                        bg-gray-200"></div>
+
+                            <span class="px-3 py-1 rounded-full
+                                         bg-gray-200 text-gray-600
+                                         text-xs font-medium">
+
+                                {{ message.timestamp|date:"M d, Y" }}
+
+                            </span>
+
+                            <div class="flex-1 h-px
+                                        bg-gray-200"></div>
+
+                        </div>
+
+                    {% endifchanged %}
+
+
+                    <!-- MESSAGE ROW -->
+                    <div class="flex items-end gap-2
+                                {% if message.sender_id == user.pk %}
+                                    justify-end
+                                {% else %}
+                                    justify-start
+                                {% endif %}">
+
+
+                        <!-- SENDER AVATAR -->
+                        {% if message.sender_id != user.pk %}
+
+                            <div class="w-8 h-8 shrink-0
+                                        rounded-full bg-[#dcb883]
+                                        text-[#47474b]
+                                        flex items-center
+                                        justify-center
+                                        text-xs font-bold"
+                                 title="{{ message.sender.username }}">
+
+                                {{ message.sender.username|slice:":1"|upper }}
+
+                            </div>
+
+                        {% endif %}
+
+
+                        <!-- MESSAGE BUBBLE -->
+                        <div class="min-w-0 max-w-[85%]
+                                    sm:max-w-[75%]
+                                    lg:max-w-[65%]
+                                    px-4 py-3 rounded-2xl shadow-sm
+
+                                    {% if message.sender_id == user.pk %}
+
+                                        bg-[#dcb883] text-[#47474b]
+                                        rounded-br-none
+
+                                    {% else %}
+
+                                        bg-white border border-gray-200
+                                        text-gray-800 rounded-bl-none
+
+                                    {% endif %}">
+
+
+                            <!-- SENDER AND TIME -->
+                            <div class="flex flex-wrap
+                                        items-center justify-between
+                                        gap-x-4 gap-y-1 mb-2">
+
+                                <span class="text-xs font-semibold
+                                             break-all">
+
+                                    {% if message.sender_id == user.pk %}
+
+                                        You
+
+                                    {% else %}
+
+                                        {{ message.sender.username }}
+
+                                    {% endif %}
+
+                                </span>
+
+                                <time datetime="{{ message.timestamp|date:'c' }}"
+                                      class="text-xs
+                                             {% if message.sender_id == user.pk %}
+                                                 text-[#5e4d35]
+                                             {% else %}
+                                                 text-gray-500
+                                             {% endif %}">
+
+                                    {{ message.timestamp|date:"H:i" }}
+
+                                </time>
+
+                            </div>
+
+
+                            <!-- MESSAGE CONTENT -->
+                            <p class="text-sm leading-relaxed
+                                      whitespace-pre-wrap
+                                      [wrap-anywhere]">{{ message.content }}</p>
+
+                        </div>
+
+                    </div>
+
+                {% empty %}
+
+                    <!-- EMPTY CONVERSATION -->
+                    <div class="flex flex-col items-center
+                                justify-center h-full
+                                text-center px-4">
+
+                        <div class="text-5xl mb-4"
+                             aria-hidden="true">
+                            💬
+                        </div>
+
+                        <h2 class="text-lg font-semibold
+                                   text-gray-700">
+
+                            No messages yet
+
+                        </h2>
+
+                        <p class="text-sm text-gray-500 mt-2">
+
+                            Start the conversation by sending
+                            the first message.
+
+                        </p>
+
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+
+            <!-- MESSAGE FORM -->
+            <form method="post"
+                  class="shrink-0 px-4 sm:px-6 py-4
+                         border-t border-gray-200 bg-white">
+
+                {% csrf_token %}
+
+
+                <!-- NON FIELD ERRORS -->
+                {% if message_form.non_field_errors %}
+
+                    <div role="alert"
+                         class="mb-3 p-3 bg-red-50
+                                border border-red-200
+                                text-red-700 rounded-lg">
+
+                        {% for error in message_form.non_field_errors %}
+
+                            <p class="text-sm">
+                                {{ error }}
+                            </p>
+
+                        {% endfor %}
+
+                    </div>
+
+                {% endif %}
+
+
+                <!-- MESSAGE INPUT -->
+                <label for="{{ message_form.content.id_for_label }}"
+                       class="sr-only">
+
+                    Write a message
+
+                </label>
+
+                <div class="flex flex-col sm:flex-row
+                            sm:items-end gap-3">
+
+                    <div class="flex-1 min-w-0">
+
+                        {% if message_form.content.errors %}
+
+                            {% render_field message_form.content class+="w-full px-4 py-3 border border-red-400 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-red-200" %}
+
+                        {% else %}
+
+                            {% render_field message_form.content class+="w-full px-4 py-3 border border-gray-300 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-[#dcb883]" %}
+
+                        {% endif %}
+
+                    </div>
+
+
+                    <!-- SEND BUTTON -->
+                    <button type="submit"
+                            class="px-6 py-3 rounded-xl
+                                   bg-[#dcb883] text-[#47474b]
+                                   font-semibold shadow
+                                   hover:bg-[#5e4d35]
+                                   hover:text-[#b4b4b6]
+                                   transition cursor-pointer">
+
+                        Send
+
+                    </button>
+
+                </div>
+
+
+                <!-- FIELD ERRORS -->
+                {% for error in message_form.content.errors %}
+
+                    <p class="text-sm text-red-600 mt-2">
+                        {{ error }}
+                    </p>
+
+                {% endfor %}
+
+
+                <!-- MESSAGE INFORMATION -->
+                <p class="text-xs text-gray-400 mt-2">
+
+                    Maximum
+                    {{ message_form.content.field.max_length }}
+                    characters.
+
+                </p>
+
+            </form>
+
+        </main>
 
     </div>
 
-    <!-- INPUT -->
-    <form method="post" class="px-6 py-4 border-t bg-white flex items-center gap-3">
-      {% csrf_token %}
-
-      <input 
-        type="text" 
-        name="content"
-        placeholder="Escribe un mensaje..."
-        class="flex-1 px-4 py-2 rounded-full border focus:outline-none focus:ring-2 focus:ring-[#dcb883]"
-      >
-
-      <button type="submit"
-        class="px-5 py-2 rounded-full bg-[#dcb883] text-[#47474b] font-semibold shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
-        Enviar
-      </button>
-    </form>
-
-  </div>
 </div>
 
+
+<!-- CHAT SCROLL -->
 <script>
-  const messagesDiv = document.getElementById('messages');
-  messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    document.addEventListener("DOMContentLoaded", function () {
+        const messagesContainer =
+            document.getElementById("chat-messages");
+
+        if (messagesContainer) {
+            messagesContainer.scrollTop =
+                messagesContainer.scrollHeight;
+        }
+    });
 </script>
-{% endblock %}
+
+{% endblock content %}

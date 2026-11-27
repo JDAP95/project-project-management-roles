@@ -1,75 +1,258 @@
 {% extends "base/_layout.html" %}
+{% load widget_tweaks %}
 
 {% block content %}
-<div class="max-w-2xl mx-auto my-10">
 
-  <div class="bg-white border rounded-2xl shadow-lg p-8">
+<div class="max-w-2xl mx-auto my-10 px-4">
 
-    <!-- HEADER -->
-    <div class="mb-6">
-      <h2 class="text-2xl font-bold text-gray-800">New Private Chat</h2>
-      <p class="text-sm text-gray-500 mt-1">
-        Start a private conversation with your team.
-      </p>
-    </div>
+    <div class="bg-white border border-gray-200
+                rounded-2xl shadow-lg p-6 sm:p-8">
 
-    <form method="post" class="space-y-6">
-      {% csrf_token %}
+        <!-- HEADER -->
+        <div class="mb-6">
 
-      <!-- NAME -->
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-2">
-          Chat name <span class="text-gray-400">(optional)</span>
-        </label>
+            <h1 class="text-2xl font-bold text-gray-800">
+                New Private Chat
+            </h1>
 
-        <input type="text" name="name"
-          class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-[#dcb883] focus:outline-none"
-          placeholder="e.g. Backend discussion">
-      </div>
+            <p class="text-sm text-gray-500 mt-1">
+                Start a private conversation with your team.
+            </p>
 
-      <!-- PARTICIPANTS -->
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-2">
-          Participants
-        </label>
-
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 bg-gray-50 rounded-xl border">
-
-          {% for checkbox in form.participants %}
-            <label class="flex items-center gap-2 p-2 rounded-lg hover:bg-gray-100 cursor-pointer">
-
-              {{ checkbox.tag }}
-
-              <span class="text-sm text-gray-700">
-                {{ checkbox.choice_label }}
-              </span>
-
-            </label>
-          {% endfor %}
+            <p class="text-sm text-gray-600 mt-2">
+                Project:
+                <span class="font-semibold">
+                    {{ project.name }}
+                </span>
+            </p>
 
         </div>
 
-        <p class="text-xs text-gray-400 mt-2">
-          Only users from this project are available.
-        </p>
-      </div>
 
-      <!-- ACTIONS -->
-      <div class="flex justify-end gap-3 pt-4 border-t">
+        <!-- PRIVACY INFORMATION -->
+        <div class="flex items-start gap-3 p-4 mb-6
+                    bg-amber-50 border border-amber-200 rounded-lg">
 
-        <a href="{% url "messaging:chat_list" project_id %}" class="px-4 py-2 text-sm text-gray-500 hover:text-gray-800 transition">
-          Cancel
-        </a>
+            <span class="text-xl" aria-hidden="true">
+                🔒
+            </span>
 
-        <button type="submit"
-          class="px-6 py-2 rounded-lg bg-[#dcb883] text-[#47474b] font-semibold shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition hover:cursor-pointer">
-          Create chat
-        </button>
+            <div>
 
-      </div>
+                <p class="text-sm font-semibold text-amber-800">
+                    Private Conversation
+                </p>
 
-    </form>
+                <p class="text-sm text-amber-700 mt-1">
+                    Only selected participants with access to this
+                    project can view and send messages in this chat.
+                    You will be included automatically.
+                </p>
 
-  </div>
+            </div>
+
+        </div>
+
+
+        <!-- FORM -->
+        <form method="post" class="space-y-6">
+
+            {% csrf_token %}
+
+
+            <!-- NON FIELD ERRORS -->
+            {% if form.non_field_errors %}
+
+                <div role="alert"
+                     class="bg-red-50 border border-red-200
+                            text-red-700 rounded-lg p-4">
+
+                    {% for error in form.non_field_errors %}
+
+                        <p class="text-sm">
+                            {{ error }}
+                        </p>
+
+                    {% endfor %}
+
+                </div>
+
+            {% endif %}
+
+
+            <!-- CHAT NAME -->
+            <div>
+
+                <label for="{{ form.name.id_for_label }}"
+                       class="block text-sm font-medium
+                              text-gray-700 mb-2">
+
+                    Chat name
+
+                    <span class="text-gray-400 font-normal">
+                        (optional)
+                    </span>
+
+                </label>
+
+                {% if form.name.errors %}
+
+                    {% render_field form.name class+="w-full px-4 py-2 border border-red-400 rounded-lg focus:ring-2 focus:ring-red-200 focus:outline-none" %}
+
+                {% else %}
+
+                    {% render_field form.name class+="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#dcb883] focus:outline-none" %}
+
+                {% endif %}
+
+                {% for error in form.name.errors %}
+
+                    <p class="text-sm text-red-600 mt-1">
+                        {{ error }}
+                    </p>
+
+                {% endfor %}
+
+                <p class="text-xs text-gray-500 mt-2">
+                    Give the conversation a descriptive name.
+                </p>
+
+            </div>
+
+
+            <!-- PARTICIPANTS -->
+            <fieldset>
+
+                <legend class="block text-sm font-medium
+                               text-gray-700 mb-2">
+
+                    Participants
+
+                    <span class="text-red-500">*</span>
+
+                </legend>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2
+                            lg:grid-cols-3 gap-3 p-4 bg-gray-50
+                            rounded-xl border border-gray-200">
+
+                    {% for checkbox in form.participants %}
+
+                        <label for="{{ checkbox.id_for_label }}"
+                               class="flex items-center gap-3
+                                      p-3 bg-white border
+                                      border-gray-200 rounded-lg
+                                      hover:border-[#dcb883]
+                                      hover:bg-amber-50
+                                      cursor-pointer transition">
+
+                            {{ checkbox.tag }}
+
+                            <span class="w-8 h-8 shrink-0
+                                         rounded-full bg-[#dcb883]
+                                         text-[#47474b] text-sm
+                                         font-semibold flex
+                                         items-center justify-center"
+                                  aria-hidden="true">
+
+                                {{ checkbox.choice_label|slice:":1"|upper }}
+
+                            </span>
+
+                            <span class="text-sm text-gray-700
+                                         font-medium break-all">
+
+                                {{ checkbox.choice_label }}
+
+                            </span>
+
+                        </label>
+
+                    {% empty %}
+
+                        <div class="col-span-full text-center py-4">
+
+                            <p class="text-sm font-medium text-gray-700">
+                                No participants available.
+                            </p>
+
+                            <p class="text-xs text-gray-500 mt-2">
+                                There are no other active project
+                                members available for this conversation.
+                            </p>
+
+                        </div>
+
+                    {% endfor %}
+
+                </div>
+
+
+                <!-- PARTICIPANT ERRORS -->
+                {% for error in form.participants.errors %}
+
+                    <p class="text-sm text-red-600 mt-2">
+                        {{ error }}
+                    </p>
+
+                {% endfor %}
+
+
+                <!-- PARTICIPANT HELP -->
+                <p class="text-xs text-gray-500 mt-2">
+
+                    {{ form.participants.help_text }}
+
+                    Only active users assigned to this project
+                    are available.
+
+                </p>
+
+            </fieldset>
+
+
+            <!-- ACTIONS -->
+            <div class="flex flex-col-reverse sm:flex-row
+                        sm:justify-end gap-3 pt-6
+                        border-t border-gray-200">
+
+                <a href="{% url 'messaging:chat_list' project_id=project.pk %}"
+                   class="inline-flex items-center justify-center
+                          px-4 py-2 text-sm text-gray-600
+                          border border-gray-300 rounded-lg
+                          hover:bg-gray-100 transition">
+
+                    Cancel
+
+                </a>
+
+                <button type="submit"
+
+                        {% if not form.participants.field.queryset %}
+                            disabled
+                        {% endif %}
+
+                        class="px-6 py-2 rounded-lg
+                               bg-[#dcb883] text-[#47474b]
+                               font-semibold shadow
+                               hover:bg-[#5e4d35]
+                               hover:text-[#b4b4b6]
+                               transition cursor-pointer
+                               disabled:opacity-50
+                               disabled:cursor-not-allowed
+                               disabled:hover:bg-[#dcb883]
+                               disabled:hover:text-[#47474b]">
+
+                    Create Private Chat
+
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
 </div>
-{% endblock %}
+
+{% endblock content %}

@@ -1,88 +1,269 @@
-from django.shortcuts import redirect
-from .models import Chat, Message
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import ValidationError
+from django.shortcuts import get_object_or_404, redirect
+from django.utils.functional import cached_property
 from django.views.generic import ListView, DetailView, CreateView
-from .forms import PrivateChatForm
+
+from core.mixins import (
+    ChatAccessMixin,
+    PrivateChatCreateMixin,
+)
+
+from core.permissions import (
+    get_accessible_projects,
+    can_create_private_chat,
+)
+
+from projects.models import Project
+from users.models import User
+
+from .models import Chat
+from .forms import PrivateChatForm, MessageForm
+
+from .services import (
+    create_private_chat,
+    send_message,
+    mark_chat_as_read,
+    get_unread_messages,
+)
 
 
-class ChatList(LoginRequiredMixin, ListView):
+# ==========================================================
+# CHAT LIST
+# ==========================================================
+
+
+class ChatList(ChatAccessMixin, ListView):
     model = Chat
     template_name = "messaging/chat_list.html"
     context_object_name = "chats"
 
-    def get_queryset(self):
-        project_id = self.kwargs["project_id"]
+    @cached_property
+    def project(self):
+        return get_object_or_404(
+            get_accessible_projects(
+                user=self.request.user,
+                queryset=Project.objects.all(),
+            ),
+            pk=self.kwargs["project_id"],
+        )
 
-        return Chat.objects.filter(
-            project_id=project_id,
-            participants=self.request.user
+    def get_queryset(self):
+        return (
+            super()
+            .get_queryset()
+            .filter(project=self.project)
+            .select_related("project")
+            .prefetch_related("participants")
+            .order_by("is_private", "-created_at", "-pk")
         )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['project_id'] = self.kwargs['project_id']
+
+        user = self.request.user
+        chats = list(context["chats"])
+
+        context["project"] = self.project
+        context["project_id"] = self.project.pk
+
+        context["public_chats"] = [
+            chat for chat in chats
+            if not chat.is_private
+        ]
+
+        context["private_chats"] = [
+            chat for chat in chats
+            if chat.is_private
+        ]
+
+        context["can_create_private_chat"] = (
+            can_create_private_chat(
+                user=user,
+                project=self.project,
+            )
+        )
+
+        context["total_unread_messages"] = (
+            get_unread_messages(user=user)
+            .filter(chat__project=self.project)
+            .count()
+        )
+
         return context
 
-class ChatDetail(LoginRequiredMixin, DetailView):
+
+# ==========================================================
+# CHAT DETAIL
+# ==========================================================
+
+
+class ChatDetail(ChatAccessMixin, DetailView):
     model = Chat
     template_name = "messaging/chat_detail.html"
     context_object_name = "chat"
 
+    http_method_names = ["get", "post", "head", "options"]
+
     def get_queryset(self):
-        return Chat.objects.filter(participants=self.request.user)
+        return (
+            super()
+            .get_queryset()
+            .filter(
+                project_id=self.kwargs["project_id"],
+            )
+            .select_related("project")
+            .prefetch_related("participants")
+        )
 
-    def post(self, request, *args, **kwargs):
-        chat = self.get_object()
-        content = request.POST.get("content")
+    def get(self, request, *args, **kwargs):
+        self.object = self.get_object()
 
-        if content:
-            Message.objects.create(
-                chat=chat,
-                sender=request.user,
-                content=content
+        context = self.get_context_data()
+
+        if request.method == "GET":
+            mark_chat_as_read(
+                user=request.user,
+                chat=self.object,
             )
 
-        return redirect("messaging:chat_detail", project_id=chat.project.id, pk=chat.id)
-    
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['project_id'] = self.kwargs['project_id']
-        return context
-    
+        return self.render_to_response(context)
 
-from projects.models import Project
-from django.shortcuts import redirect
+    def post(self, request, *args, **kwargs):
+        self.object = self.get_object()
 
-class ChatPrivateCreate(LoginRequiredMixin, CreateView):
-    model = Chat
-    form_class = PrivateChatForm
-    template_name = "messaging/chat_form.html"
+        form = MessageForm(
+            data=request.POST,
+            user=request.user,
+            chat=self.object,
+        )
 
-    def get_project(self):
-        return Project.objects.get(pk=self.kwargs["project_id"])
+        if not form.is_valid():
+            return self.render_to_response(
+                self.get_context_data(
+                    message_form=form,
+                )
+            )
 
-    def get_form_kwargs(self):
-        kwargs = super().get_form_kwargs()
-        kwargs["project"] = self.get_project()
-        return kwargs
+        try:
+            send_message(
+                user=request.user,
+                chat=self.object,
+                content=form.cleaned_data["content"],
+            )
 
-    def form_valid(self, form):
-        chat = form.save(commit=False)
-        chat.project = self.get_project()
-        chat.is_private = True
-        chat.save()
+        except ValidationError as error:
+            form.add_error(None, error)
 
-        # Añadir participantes + el creador
-        participants = form.cleaned_data["participants"]
-        chat.participants.add(self.request.user, *participants)
+            return self.render_to_response(
+                self.get_context_data(
+                    message_form=form,
+                )
+            )
 
         return redirect(
             "messaging:chat_detail",
-            project_id=self.kwargs["project_id"],
-            pk=chat.id
+            project_id=self.object.project_id,
+            pk=self.object.pk,
         )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['project_id'] = self.kwargs['project_id']
+
+        chat = self.object
+
+        context["project"] = chat.project
+        context["project_id"] = chat.project_id
+
+        context["chat_messages"] = (
+            chat.messages
+            .select_related("sender")
+            .order_by("timestamp", "pk")
+        )
+
+        if chat.is_private:
+            context["chat_participants"] = (
+                chat.participants
+                .all()
+                .order_by("username")
+            )
+
+        else:
+            context["chat_participants"] = (
+                User.objects.filter(
+                    assignments__project=chat.project,
+                    is_active=True,
+                )
+                .distinct()
+                .order_by("username")
+            )
+
+        if "message_form" not in context:
+            context["message_form"] = MessageForm(
+                user=self.request.user,
+                chat=chat,
+            )
+
+        return context
+
+
+# ==========================================================
+# PRIVATE CHAT CREATE
+# ==========================================================
+
+
+class ChatPrivateCreate(
+    PrivateChatCreateMixin,
+    CreateView,
+):
+    model = Chat
+    form_class = PrivateChatForm
+    template_name = "messaging/chat_form.html"
+
+    @cached_property
+    def project(self):
+        return get_object_or_404(
+            get_accessible_projects(
+                user=self.request.user,
+                queryset=Project.objects.all(),
+            ),
+            pk=self.kwargs["project_id"],
+        )
+
+    def get_project(self):
+        return self.project
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+
+        kwargs["user"] = self.request.user
+        kwargs["project"] = self.get_project()
+
+        return kwargs
+
+    def form_valid(self, form):
+        try:
+            self.object = create_private_chat(
+                user=self.request.user,
+                project=self.get_project(),
+                participants=form.cleaned_data["participants"],
+                name=form.cleaned_data["name"],
+            )
+
+        except ValidationError as error:
+            form.add_error(None, error)
+
+            return self.form_invalid(form)
+
+        return redirect(
+            "messaging:chat_detail",
+            project_id=self.object.project_id,
+            pk=self.object.pk,
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        context["project"] = self.get_project()
+        context["project_id"] = self.get_project().pk
+
         return context
