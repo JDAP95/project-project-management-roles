@@ -2,28 +2,63 @@
 
 {% block content %}
     <div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
+
+        <!-- HEADER -->
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+
             <div>
-                <h1 class="text-3xl font-bold text-gray-800">Projects</h1>
+                <h1 class="text-3xl font-bold text-gray-800">
+                    Projects
+                </h1>
             </div>
-            <div>
-                <a href="{% url "projects:create" %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
-                    New Project
-                </a>
-            </div>
+
+            {% if user.is_superuser or user.account_type == "manager" %}
+
+                <div>
+                    <a href="{% url 'projects:create' %}"
+                       class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+                        New Project
+                    </a>
+                </div>
+
+            {% endif %}
+
         </div>
+
+        <!-- PROJECTS -->
         <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
+
             {% for project in projects %}
-                <a href="{% url "projects:detail" project.pk %}">
+
+                <a href="{% url 'projects:detail' project.pk %}">
+
                     <article class="bg-white rounded-xl shadow hover:shadow-lg transition p-6">
+
                         <div class="flex justify-center">
-                            <h2 class="text-[#536b8f] font-semibold">{{ project.name }}</h2>
+                            <h2 class="text-[#536b8f] font-semibold">
+                                {{ project.name }}
+                            </h2>
                         </div>
+
                     </article>
+
                 </a>
+
             {% empty %}
-                <p>No projects yet.</p>
+
+                <p class="col-span-full text-gray-500">
+
+                    {% if user.is_superuser or user.account_type == "manager" %}
+                        No projects yet.
+                    {% else %}
+                        You have not been assigned to any projects yet.
+                    {% endif %}
+
+                </p>
+
             {% endfor %}
+
         </div>
+
     </div>
 {% endblock content %}

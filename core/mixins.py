@@ -1,4 +1,5 @@
-from django.contrib.auth.mixins import UserPassesTestMixin
+from django.contrib.auth.mixins import UserPassesTestMixin, LoginRequiredMixin
+from .permissions import get_accessible_projects, get_manageable_projects
 
 from users.models import User
 from assignments.models import Assignment
@@ -62,3 +63,23 @@ class MemberManagementMixin(ManagerRequiredMixin):
             queryset = queryset.filter(created_by=user)
 
         return queryset
+
+
+class ProjectAccessMixin(LoginRequiredMixin):
+    """Restricts project access according to account type and ownership."""
+
+    def get_queryset(self):
+        return get_accessible_projects(
+            user=self.request.user,
+            queryset=super().get_queryset(),
+        )
+
+
+class ProjectManagementMixin(ManagerRequiredMixin):
+    """Restricts project management to its owner or a superuser."""
+
+    def get_queryset(self):
+        return get_manageable_projects(
+            user=self.request.user,
+            queryset=super().get_queryset(),
+        )

@@ -1,300 +1,980 @@
-{# projects/project_dashboard_tabbed_advanced.html #}
 {% extends 'base/_layout.html' %}
+{% load l10n %}
 
 {% block content %}
 <div class="max-w-7xl mx-auto px-4 py-8">
 
     <!-- HEADER -->
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-        <h1 class="text-3xl font-bold text-gray-800">{{ project.name }} - Dashboard</h1>
-        <a href="{% url 'projects:detail' project.pk %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+
+        <h1 class="text-3xl font-bold text-gray-800">
+            {{ project.name }} - Dashboard
+        </h1>
+
+        <a href="{% url 'projects:detail' project.pk %}"
+           class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
             Back
         </a>
+
     </div>
 
     <!-- TABS -->
     <div class="border-b border-gray-200 mb-6">
+
         <nav class="-mb-px flex flex-wrap gap-2" aria-label="Tabs">
-            <button class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition" data-tab="kpi">KPIs</button>
-            <button class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition" data-tab="charts">Charts</button>
-            <button class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition" data-tab="team">Team</button>
-            <button class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition" data-tab="tasks">Comparison/Prediction</button>
+
+            <button type="button"
+                    class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition"
+                    data-tab="kpi">
+                KPIs
+            </button>
+
+            <button type="button"
+                    class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition"
+                    data-tab="charts">
+                Charts
+            </button>
+
+            <button type="button"
+                    class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition"
+                    data-tab="team">
+                Team
+            </button>
+
+            <button type="button"
+                    class="tab-link py-2 px-4 font-medium text-sm text-gray-600 border-b-2 border-transparent hover:text-gray-800 hover:border-gray-300 transition"
+                    data-tab="tasks">
+                Comparison/Prediction
+            </button>
+
         </nav>
+
     </div>
 
+    <!-- TAB CONTENTS -->
     <div id="tab-contents" class="space-y-6">
 
-        <!-- KPIs GENERALES -->
+        <!-- GENERAL KPIs -->
         <div class="tab-content hidden animate-fade" id="kpi">
+
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+
+                <!-- PROJECT PROGRESS -->
                 <div class="bg-green-50 p-6 rounded-2xl shadow text-center hover:scale-105 transition">
-                    <p class="text-sm text-gray-500">Progress</p>
-                    <p class="text-2xl font-bold">{{ project.progress }}%</p>
-                </div>
-                <div class="bg-blue-50 p-6 rounded-2xl shadow text-center hover:scale-105 transition">
-                    <p class="text-sm text-gray-500">Estimated Hours</p>
-                    <p class="text-2xl font-bold">{{ total_estimated }}</p>
-                </div>
-                <div class="bg-indigo-50 p-6 rounded-2xl shadow text-center hover:scale-105 transition">
-                    <p class="text-sm text-gray-500">Real Hours</p>
-                    <p class="text-2xl font-bold">{{ total_actual }}</p>
-                </div>
-                <div class="bg-red-50 p-6 rounded-2xl shadow text-center hover:scale-105 transition">
-                    <p class="text-sm text-gray-500">Overdue Tasks</p>
-                    <p class="text-2xl font-bold text-red-600">{{ overdue_tasks }}</p>
-                </div>
-                <div class="bg-yellow-50 p-6 rounded-2xl shadow text-center hover:scale-105 transition">
-                    <p class="text-sm text-gray-500">Project Health</p>
-                    <p class="text-2xl font-bold {% if health_color == 'red' %}text-red-600{% elif health_color == 'yellow' %}text-yellow-500{% else %}text-green-600{% endif %}">
-                        {{ health }}
+                    <p class="text-sm text-gray-500">
+                        Progress
+                    </p>
+
+                    <p class="text-2xl font-bold">
+                        {{ project.progress }}%
                     </p>
                 </div>
+
+                <!-- ESTIMATED HOURS -->
+                <div class="bg-blue-50 p-6 rounded-2xl shadow text-center hover:scale-105 transition">
+                    <p class="text-sm text-gray-500">
+                        Estimated Hours
+                    </p>
+
+                    <p class="text-2xl font-bold">
+                        {{ total_estimated }}
+                    </p>
+                </div>
+
+                <!-- ACTUAL HOURS -->
+                <div class="bg-indigo-50 p-6 rounded-2xl shadow text-center hover:scale-105 transition">
+                    <p class="text-sm text-gray-500">
+                        Actual Hours
+                    </p>
+
+                    <p class="text-2xl font-bold">
+                        {{ total_actual }}
+                    </p>
+                </div>
+
+                <!-- OVERDUE TASKS -->
+                <div class="bg-red-50 p-6 rounded-2xl shadow text-center hover:scale-105 transition">
+                    <p class="text-sm text-gray-500">
+                        Overdue Tasks
+                    </p>
+
+                    <p class="text-2xl font-bold text-red-600">
+                        {{ overdue_tasks }}
+                    </p>
+                </div>
+
+                <!-- PROJECT HEALTH -->
+                <div class="bg-yellow-50 p-6 rounded-2xl shadow text-center hover:scale-105 transition">
+
+                    <p class="text-sm text-gray-500">
+                        Project Health
+                    </p>
+
+                    <p class="text-2xl font-bold
+                        {% if health_color == 'red' %}
+                            text-red-600
+                        {% elif health_color == 'yellow' %}
+                            text-yellow-500
+                        {% else %}
+                            text-green-600
+                        {% endif %}">
+
+                        {{ health }}
+
+                    </p>
+
+                </div>
+
             </div>
+
         </div>
 
-        <!-- CHARTS + MINI-KPIS -->
+        <!-- CHARTS -->
         <div class="tab-content hidden animate-fade" id="charts">
+
             <div class="grid grid-cols-1 gap-6">
 
-                <!-- MINI-KPIS -->
+                <!-- MINI KPIs -->
                 <div class="flex flex-col gap-4">
+
+                    <!-- TASKS SUMMARY -->
                     <div class="bg-white p-4 rounded-2xl shadow hover:scale-105 transition">
-                        <h3 class="text-lg font-semibold mb-2">Tasks Summary</h3>
-                        <div class="grid grid-cols-4 gap-2">
+
+                        <h3 class="text-lg font-semibold mb-2">
+                            Tasks Summary
+                        </h3>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+
                             <div class="bg-green-100 p-2 rounded-lg text-center">
-                                <p class="text-sm text-gray-600">Completed</p>
-                                <p class="text-xl font-bold">{{ completed_tasks }}</p>
+                                <p class="text-sm text-gray-600">
+                                    Completed
+                                </p>
+
+                                <p class="text-xl font-bold">
+                                    {{ completed_tasks }}
+                                </p>
                             </div>
+
                             <div class="bg-yellow-100 p-2 rounded-lg text-center">
-                                <p class="text-sm text-gray-600">In Progress</p>
-                                <p class="text-xl font-bold">{{ in_progress_tasks }}</p>
+                                <p class="text-sm text-gray-600">
+                                    In Progress
+                                </p>
+
+                                <p class="text-xl font-bold">
+                                    {{ in_progress_tasks }}
+                                </p>
                             </div>
+
                             <div class="bg-red-100 p-2 rounded-lg text-center">
-                                <p class="text-sm text-gray-600">Overdue</p>
-                                <p class="text-xl font-bold">{{ overdue_tasks }}</p>
+                                <p class="text-sm text-gray-600">
+                                    Overdue
+                                </p>
+
+                                <p class="text-xl font-bold">
+                                    {{ overdue_tasks }}
+                                </p>
                             </div>
+
                             <div class="bg-blue-100 p-2 rounded-lg text-center">
-                                <p class="text-sm text-gray-600">Total Tasks</p>
-                                <p class="text-xl font-bold">{{ total_tasks }}</p>
+                                <p class="text-sm text-gray-600">
+                                    Total Tasks
+                                </p>
+
+                                <p class="text-xl font-bold">
+                                    {{ total_tasks }}
+                                </p>
                             </div>
+
                         </div>
+
                     </div>
 
-                    <!-- Progreso por horas -->
+                    <!-- PROGRESS BY HOURS -->
                     <div class="bg-white p-6 rounded-2xl shadow hover:scale-105 transition">
-                        <h3 class="font-semibold text-lg mb-2">Progress by Hours</h3>
-                        <div class="w-full bg-gray-200 rounded-full h-5">
-                            <div class="bg-green-500 h-5 rounded-full transition-all duration-500" style="width: {{ hours_progress }}%"></div>
+
+                        <h3 class="font-semibold text-lg mb-2">
+                            Progress by Hours
+                        </h3>
+
+                        <div class="w-full bg-gray-200 rounded-full h-5 overflow-hidden">
+
+                            <div class="h-5 rounded-full transition-all duration-500
+                                {% if hours_progress > 100 %}
+                                    bg-red-500
+                                {% else %}
+                                    bg-green-500
+                                {% endif %}"
+                                style="width: {{ hours_progress_width|unlocalize }}%">
+                            </div>
+
                         </div>
-                        <p class="mt-2 text-sm text-gray-500">{{ hours_progress }}% del esfuerzo estimado consumido</p>
+
+                        <p class="mt-2 text-sm text-gray-500">
+                            {{ hours_progress }}% of estimated effort consumed
+                        </p>
+
+                        {% if hours_progress > 100 %}
+
+                            <p class="mt-1 text-sm font-medium text-red-600">
+                                Estimated hours exceeded.
+                            </p>
+
+                        {% endif %}
+
                     </div>
+
                 </div>
 
-                <!-- GRÁFICAS -->
+                <!-- CHARTS GRID -->
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <div class="bg-white pt-6 pb-10 px-6 rounded-2xl shadow hover:scale-105 transition" style="height: 300px">
-                        <h3 class="text-lg font-semibold mb-2">Project Progress</h3>
-                        <canvas id="projectProgressChart" class="w-full h-64"></canvas>
+
+                    <!-- PROJECT PROGRESS CHART -->
+                    <div class="bg-white p-6 rounded-2xl shadow hover:scale-105 transition">
+
+                        <h3 class="text-lg font-semibold mb-2">
+                            Project Progress
+                        </h3>
+
+                        <div class="relative h-64">
+                            <canvas id="projectProgressChart"></canvas>
+                        </div>
+
                     </div>
-                    <div class="bg-white pt-6 pb-10 px-6 rounded-2xl shadow hover:scale-105 transition" style="height: 300px">
-                        <h3 class="text-lg font-semibold mb-2">Burndown</h3>
-                        <canvas id="burndownChart" class="w-full h-64"></canvas>
+
+                    <!-- BURNDOWN CHART -->
+                    <div class="bg-white p-6 rounded-2xl shadow hover:scale-105 transition">
+
+                        <h3 class="text-lg font-semibold mb-2">
+                            Burndown
+                        </h3>
+
+                        {% if burndown_labels %}
+
+                            <div class="relative h-64">
+                                <canvas id="burndownChart"></canvas>
+                            </div>
+
+                        {% else %}
+
+                            <div class="h-64 flex items-center justify-center">
+
+                                <p class="text-sm text-gray-400 text-center">
+                                    Not enough data to generate the burndown chart.
+                                </p>
+
+                            </div>
+
+                        {% endif %}
+
                     </div>
-                    <div class="bg-white pt-6 pb-10 px-6 rounded-2xl shadow hover:scale-105 transition" style="height: 300px">
-                        <h3 class="text-lg font-semibold mb-2">Tasks by Status</h3>
-                        <canvas id="tasksStatusChart" class="w-full h-64"></canvas>
+
+                    <!-- TASKS STATUS CHART -->
+                    <div class="bg-white p-6 rounded-2xl shadow hover:scale-105 transition">
+
+                        <h3 class="text-lg font-semibold mb-2">
+                            Tasks by Status
+                        </h3>
+
+                        {% if total_tasks %}
+
+                            <div class="relative h-64">
+                                <canvas id="tasksStatusChart"></canvas>
+                            </div>
+
+                        {% else %}
+
+                            <div class="h-64 flex items-center justify-center">
+
+                                <p class="text-sm text-gray-400 text-center">
+                                    No tasks available.
+                                </p>
+
+                            </div>
+
+                        {% endif %}
+
                     </div>
+
                 </div>
 
             </div>
+
         </div>
 
-        <!-- TEAM + KPIs POR MIEMBRO -->
+        <!-- TEAM -->
         <div class="tab-content hidden animate-fade" id="team">
+
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+                <!-- TEAM KPIs -->
                 <div class="bg-white p-6 rounded-xl shadow hover:scale-105 transition">
-                    <h3 class="text-lg font-semibold mb-4">Team KPIs</h3>
-                    <div class="grid grid-cols-2 gap-2">
+
+                    <h3 class="text-lg font-semibold mb-4">
+                        Team KPIs
+                    </h3>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+
                         {% for member in ranking %}
-                        <div class="bg-blue-50 p-3 rounded-lg text-center">
-                            <p class="font-medium text-gray-700">{{ member.user.get_full_name|default:member.user.username }}</p>
-                            <p class="text-sm text-gray-500">{{ member.completed_tasks }} / {{ member.total_tasks }} tasks</p>
-                            <p class="text-xl font-bold">{{ member.rate }}%</p>
-                        </div>
+
+                            <div class="bg-blue-50 p-3 rounded-lg text-center">
+
+                                <p class="font-medium text-gray-700">
+                                    {{ member.user.get_full_name|default:member.user.username }}
+                                </p>
+
+                                <p class="text-sm text-gray-500">
+                                    {{ member.completed_tasks }} /
+                                    {{ member.total_tasks }} tasks
+                                </p>
+
+                                <p class="text-xl font-bold">
+                                    {{ member.rate }}%
+                                </p>
+
+                            </div>
+
+                        {% empty %}
+
+                            <p class="col-span-full text-sm text-gray-400 text-center py-4">
+                                No team members available.
+                            </p>
+
                         {% endfor %}
+
                     </div>
+
                 </div>
+
+                <!-- TEAM METRICS -->
                 <div class="flex flex-col gap-6">
-                    <!-- Progress by hours -->
+
+                    <!-- PROGRESS BY HOURS -->
                     <div class="bg-white p-6 rounded-xl shadow hover:scale-105 transition">
+
                         <div class="flex justify-between items-center mb-2">
-                            <h3 class="text-lg font-semibold">Progress by Hours</h3>
-                            <span class="text-sm text-gray-600">{{ total_actual }}h / {{ total_estimated }}h</span>
+
+                            <h3 class="text-lg font-semibold">
+                                Progress by Hours
+                            </h3>
+
+                            <span class="text-sm text-gray-600">
+                                {{ total_actual }}h /
+                                {{ total_estimated }}h
+                            </span>
+
                         </div>
-                        <div class="w-full bg-gray-200 rounded-full h-5">
-                            <div class="bg-green-500 h-5 rounded-full transition-all duration-500" style="width: {{ hours_progress }}%"></div>
+
+                        <div class="w-full bg-gray-200 rounded-full h-5 overflow-hidden">
+
+                            <div class="h-5 rounded-full transition-all duration-500
+                                {% if hours_progress > 100 %}
+                                    bg-red-500
+                                {% else %}
+                                    bg-green-500
+                                {% endif %}"
+                                style="width: {{ hours_progress_width|unlocalize }}%">
+                            </div>
+
                         </div>
-                        <p class="mt-2 text-sm text-gray-500">{{ hours_progress }}% del esfuerzo estimado consumido</p>
+
+                        <p class="mt-2 text-sm text-gray-500">
+                            {{ hours_progress }}% of estimated effort consumed
+                        </p>
+
+                        {% if hours_progress > 100 %}
+
+                            <p class="mt-1 text-sm font-medium text-red-600">
+                                Estimated hours exceeded.
+                            </p>
+
+                        {% endif %}
+
                     </div>
-                    <!-- Team Productivity -->
+
+                    <!-- TEAM PRODUCTIVITY -->
                     <div class="bg-white p-6 rounded-xl shadow hover:scale-105 transition">
-                        <h3 class="text-lg font-semibold mb-2">Team Productivity</h3>
-                        <p class="text-gray-600 mb-2">Average: {{ team_productivity }}%</p>
-                        <div class="w-full bg-gray-200 rounded-full h-4">
-                            <div class="bg-blue-500 h-4 rounded-full transition-all duration-500" style="width: {{ team_productivity }}%"></div>
+
+                        <h3 class="text-lg font-semibold mb-2">
+                            Team Productivity
+                        </h3>
+
+                        <p class="text-gray-600 mb-2">
+                            Average: {{ team_productivity }}%
+                        </p>
+
+                        <div class="w-full bg-gray-200 rounded-full h-4 overflow-hidden">
+
+                            <div class="bg-blue-500 h-4 rounded-full transition-all duration-500"
+                                 style="width: {{ team_productivity_width|unlocalize }}%">
+                            </div>
+
                         </div>
+
                     </div>
+
                 </div>
+
             </div>
+
         </div>
 
         <!-- COMPARISON / PREDICTION -->
         <div class="tab-content hidden animate-fade" id="tasks">
+
             <div class="flex flex-col gap-6">
-                <div class="flex flex-row justify-between gap-6">
-                    <div class="bg-white p-6 rounded-xl shadow hover:scale-105 transition w-2/3">
-                        <h3 class="text-lg font-semibold mb-4">Progress Comparison</h3>
+
+                <!-- COMPARISON AND VELOCITY -->
+                <div class="flex flex-col lg:flex-row gap-6">
+
+                    <!-- PROGRESS COMPARISON -->
+                    <div class="bg-white p-6 rounded-xl shadow hover:scale-105 transition w-full lg:w-2/3">
+
+                        <h3 class="text-lg font-semibold mb-4">
+                            Progress Comparison
+                        </h3>
+
+                        <!-- PROGRESS BY TASKS -->
                         <div class="mb-4">
+
                             <div class="flex justify-between text-sm mb-1">
+
                                 <span>Progress by Tasks</span>
+
                                 <span>{{ project.progress }}%</span>
+
                             </div>
-                            <div class="w-full bg-gray-200 rounded-full h-4">
-                                <div class="bg-blue-500 h-4 rounded-full" style="width: {{ project.progress }}%"></div>
+
+                            <div class="w-full bg-gray-200 rounded-full h-4 overflow-hidden">
+
+                                <div class="bg-blue-500 h-4 rounded-full"
+                                     style="width: {{ project_progress_width|unlocalize }}%">
+                                </div>
+
                             </div>
+
                         </div>
+
+                        <!-- PROGRESS BY HOURS -->
                         <div>
+
                             <div class="flex justify-between text-sm mb-1">
+
                                 <span>Progress by Hours</span>
+
                                 <span>{{ hours_progress }}%</span>
+
                             </div>
-                            <div class="w-full bg-gray-200 rounded-full h-4">
-                                <div class="bg-green-500 h-4 rounded-full" style="width: {{ hours_progress }}%"></div>
+
+                            <div class="w-full bg-gray-200 rounded-full h-4 overflow-hidden">
+
+                                <div class="h-4 rounded-full
+                                    {% if hours_progress > 100 %}
+                                        bg-red-500
+                                    {% else %}
+                                        bg-green-500
+                                    {% endif %}"
+                                    style="width: {{ hours_progress_width|unlocalize }}%">
+                                </div>
+
                             </div>
+
                         </div>
+
+                        <!-- DEVIATION STATUS -->
                         <div class="mt-4 text-sm">
+
                             {% if deviation_status == "balanced" %}
-                                <span class="text-green-600 font-medium">Balanced project</span>
+
+                                <span class="text-green-600 font-medium">
+                                    Balanced project
+                                </span>
+
                             {% elif deviation_status == "over_hours" %}
-                                <span class="text-red-600 font-medium">Risk: Consumption of hours exceeds progress</span>
+
+                                <span class="text-red-600 font-medium">
+                                    Risk: Consumption of hours exceeds progress
+                                </span>
+
                             {% else %}
-                                <span class="text-yellow-600 font-medium">Low rate of hourly consumption</span>
+
+                                <span class="text-yellow-600 font-medium">
+                                    Low rate of hourly consumption
+                                </span>
+
                             {% endif %}
+
                         </div>
+
                     </div>
-                    <div class="bg-white p-6 rounded-xl shadow text-center hover:scale-105 w-1/3">
-                        <h3 class="text-lg font-semibold mb-2">Weekly Velocity</h3>
-                        <p class="text-3xl font-bold text-green-600">{{ velocity }} tasks</p>
+
+                    <!-- WEEKLY VELOCITY -->
+                    <div class="bg-white p-6 rounded-xl shadow text-center hover:scale-105 transition w-full lg:w-1/3">
+
+                        <h3 class="text-lg font-semibold mb-2">
+                            Weekly Velocity
+                        </h3>
+
+                        <p class="text-3xl font-bold text-green-600">
+                            {{ velocity }} tasks
+                        </p>
+
+                        <p class="mt-2 text-sm text-gray-500">
+                            Completed in the last 7 days
+                        </p>
+
                     </div>
+
                 </div>
-                <div class="flex flex-row justify-between gap-6">
-                    <div class="bg-white p-6 rounded-xl shadow overflow-x-auto hover:scale-105 transition w-2/3">
-                        <h3 class="text-lg font-semibold mb-4">Project Timeline</h3>
-                        <div class="flex justify-between text-sm mb-2">
-                            <span>Start: {{ timeline.start }}</span>
-                            <span>End: {{ timeline.end }}</span>
+
+                <!-- TIMELINE AND PREDICTION -->
+                <div class="flex flex-col lg:flex-row gap-6">
+
+                    <!-- PROJECT TIMELINE -->
+                    <div class="bg-white p-6 rounded-xl shadow overflow-x-auto hover:scale-105 transition w-full lg:w-2/3">
+
+                        <h3 class="text-lg font-semibold mb-4">
+                            Project Timeline
+                        </h3>
+
+                        <div class="flex flex-wrap justify-between gap-2 text-sm mb-2">
+
+                            <span>
+                                Start: {{ timeline.start|default_if_none:"—" }}
+                            </span>
+
+                            <span>
+                                End: {{ timeline.end|default_if_none:"Not defined" }}
+                            </span>
+
                         </div>
-                        <div class="w-full bg-gray-200 h-4 rounded">
-                            <div class="h-4 rounded bg-blue-500" style="width: {{ project.progress }}%"></div>
+
+                        <div class="w-full bg-gray-200 h-4 rounded-full overflow-hidden">
+
+                            <div class="h-4 rounded-full bg-blue-500"
+                                 style="width: {{ project_progress_width|unlocalize }}%">
+                            </div>
+
                         </div>
+
                     </div>
-                    <div class="bg-white p-6 rounded-xl shadow overflow-x-auto hover:scale-105 transition w-1/3">
-                        <h3 class="text-lg font-semibold mb-2">Predicted Completion</h3>
+
+                    <!-- PREDICTED COMPLETION -->
+                    <div class="bg-white p-6 rounded-xl shadow overflow-x-auto hover:scale-105 transition w-full lg:w-1/3">
+
+                        <h3 class="text-lg font-semibold mb-2">
+                            Predicted Completion
+                        </h3>
+
                         {% if predicted_date %}
-                            <p class="text-xl font-bold text-blue-600">{{ predicted_date }}</p>
+
+                            <p class="text-xl font-bold text-blue-600">
+                                {{ predicted_date }}
+                            </p>
+
                         {% else %}
-                            <p class="text-gray-400">Not enough data</p>
+
+                            <p class="text-gray-400">
+                                Not enough data
+                            </p>
+
                         {% endif %}
+
                     </div>
+
                 </div>
+
             </div>
+
         </div>
+
     </div>
+
 </div>
 
-<!-- Tabs JS -->
-<script>
-    const tabs = document.querySelectorAll('.tab-link');
-    const contents = document.querySelectorAll('.tab-content');
+<!-- SECURE CHART DATA -->
 
-    function showTab(tabId) {
-        contents.forEach(c => c.classList.add('hidden'));
-        contents.forEach(c => c.classList.remove('block'));
-        document.getElementById(tabId).classList.remove('hidden');
-        document.getElementById(tabId).classList.add('block');
+{{ tasks_by_status_labels|json_script:"tasks-status-labels" }}
+{{ tasks_by_status_data|json_script:"tasks-status-data" }}
+
+{{ progress_labels|json_script:"progress-labels" }}
+{{ progress_data|json_script:"progress-data" }}
+
+{{ burndown_labels|json_script:"burndown-labels" }}
+{{ burndown_data|json_script:"burndown-data" }}
+
+
+<!-- CHART.JS -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
+
+
+<!-- DASHBOARD JAVASCRIPT -->
+<script>
+
+    const tabs = document.querySelectorAll(".tab-link");
+    const contents = document.querySelectorAll(".tab-content");
+
+    const charts = [];
+
+    let chartsInitialized = false;
+
+
+    // ---------- SECURE JSON DATA ----------
+
+    function readChartData(id) {
+
+        return JSON.parse(
+            document.getElementById(id).textContent
+        );
+
     }
 
-    tabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-            tabs.forEach(t => t.classList.remove('border-[#dcb883]', 'text-gray-800'));
-            tab.classList.add('border-[#dcb883]', 'text-gray-800');
-            showTab(tab.dataset.tab);
+
+    // ---------- INITIALIZE CHARTS ----------
+
+    function initializeCharts() {
+
+        if (chartsInitialized) {
+            return;
+        }
+
+        if (typeof Chart === "undefined") {
+            console.error("Chart.js could not be loaded.");
+            return;
+        }
+
+
+        // ---------- PROJECT PROGRESS ----------
+
+        const projectProgressCanvas = document.getElementById(
+            "projectProgressChart"
+        );
+
+        if (projectProgressCanvas) {
+
+            charts.push(
+
+                new Chart(projectProgressCanvas, {
+
+                    type: "doughnut",
+
+                    data: {
+
+                        labels: readChartData(
+                            "progress-labels"
+                        ),
+
+                        datasets: [{
+
+                            label: "Progress",
+
+                            data: readChartData(
+                                "progress-data"
+                            ),
+
+                            backgroundColor: [
+                                "#10B981",
+                                "#E5E7EB"
+                            ],
+
+                            borderWidth: 1
+
+                        }]
+
+                    },
+
+                    options: {
+
+                        responsive: true,
+
+                        maintainAspectRatio: false,
+
+                        plugins: {
+
+                            legend: {
+                                position: "bottom"
+                            },
+
+                            tooltip: {
+
+                                callbacks: {
+
+                                    label: function(context) {
+
+                                        return context.label
+                                            + ": "
+                                            + context.parsed
+                                            + "%";
+
+                                    }
+
+                                }
+
+                            }
+
+                        }
+
+                    }
+
+                })
+
+            );
+
+        }
+
+
+        // ---------- TASKS BY STATUS ----------
+
+        const tasksStatusCanvas = document.getElementById(
+            "tasksStatusChart"
+        );
+
+        if (tasksStatusCanvas) {
+
+            charts.push(
+
+                new Chart(tasksStatusCanvas, {
+
+                    type: "doughnut",
+
+                    data: {
+
+                        labels: readChartData(
+                            "tasks-status-labels"
+                        ),
+
+                        datasets: [{
+
+                            label: "Tasks",
+
+                            data: readChartData(
+                                "tasks-status-data"
+                            ),
+
+                            backgroundColor: [
+                                "#FBBF24",
+                                "#3B82F6",
+                                "#EF4444",
+                                "#10B981"
+                            ]
+
+                        }]
+
+                    },
+
+                    options: {
+
+                        responsive: true,
+
+                        maintainAspectRatio: false,
+
+                        plugins: {
+
+                            legend: {
+                                position: "bottom"
+                            }
+
+                        }
+
+                    }
+
+                })
+
+            );
+
+        }
+
+
+        // ---------- BURNDOWN ----------
+
+        const burndownCanvas = document.getElementById(
+            "burndownChart"
+        );
+
+        if (burndownCanvas) {
+
+            charts.push(
+
+                new Chart(burndownCanvas, {
+
+                    type: "line",
+
+                    data: {
+
+                        labels: readChartData(
+                            "burndown-labels"
+                        ),
+
+                        datasets: [{
+
+                            label: "Remaining Hours",
+
+                            data: readChartData(
+                                "burndown-data"
+                            ),
+
+                            borderColor: "#EF4444",
+
+                            backgroundColor: "rgba(239, 68, 68, 0.1)",
+
+                            tension: 0.3,
+
+                            fill: true
+
+                        }]
+
+                    },
+
+                    options: {
+
+                        responsive: true,
+
+                        maintainAspectRatio: false,
+
+                        plugins: {
+
+                            legend: {
+                                position: "bottom"
+                            }
+
+                        },
+
+                        scales: {
+
+                            y: {
+                                beginAtZero: true
+                            }
+
+                        }
+
+                    }
+
+                })
+
+            );
+
+        }
+
+
+        chartsInitialized = true;
+
+    }
+
+
+    // ---------- TAB MANAGEMENT ----------
+
+    function showTab(tabId) {
+
+        const selectedContent = document.getElementById(tabId);
+
+        if (!selectedContent) {
+            return;
+        }
+
+        contents.forEach(content => {
+
+            content.classList.add("hidden");
+            content.classList.remove("block");
+
         });
+
+        selectedContent.classList.remove("hidden");
+        selectedContent.classList.add("block");
+
+
+        // Initialize charts only when their tab is visible
+
+        if (tabId === "charts") {
+
+            requestAnimationFrame(() => {
+
+                if (selectedContent.classList.contains("hidden")) {
+                    return;
+                }
+
+                initializeCharts();
+
+                charts.forEach(chart => {
+                    chart.resize();
+                });
+
+            });
+
+        }
+
+    }
+
+
+    // ---------- TAB EVENTS ----------
+
+    tabs.forEach(tab => {
+
+        tab.addEventListener("click", () => {
+
+            tabs.forEach(item => {
+
+                item.classList.remove(
+                    "border-[#dcb883]",
+                    "text-gray-800"
+                );
+
+                item.classList.add(
+                    "border-transparent",
+                    "text-gray-600"
+                );
+
+            });
+
+            tab.classList.remove(
+                "border-transparent",
+                "text-gray-600"
+            );
+
+            tab.classList.add(
+                "border-[#dcb883]",
+                "text-gray-800"
+            );
+
+            showTab(tab.dataset.tab);
+
+        });
+
     });
 
-    // Primera pestaña activa por defecto
-    tabs[0].click();
+
+    // ---------- DEFAULT TAB ----------
+
+    if (tabs.length > 0) {
+
+        tabs[0].click();
+
+    }
+
 </script>
 
+
+<!-- ANIMATIONS -->
 <style>
+
     .animate-fade {
         animation: fadeIn 0.4s ease-in-out;
     }
+
     @keyframes fadeIn {
-        from { opacity: 0; transform: translateY(5px); }
-        to { opacity: 1; transform: translateY(0); }
+
+        from {
+            opacity: 0;
+            transform: translateY(5px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
     }
+
 </style>
 
-<!-- Chart.js -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
-    // Tasks por estado
-    new Chart(document.getElementById('tasksStatusChart'), {
-        type: 'doughnut',
-        data: {
-            labels: {{ tasks_by_status_labels }},
-            datasets: [{
-                label: 'Tasks',
-                data: {{ tasks_by_status_data }},
-                backgroundColor: ['#FBBF24', '#3B82F6', '#EF4444', '#10B981']
-            }]
-        },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
-    });
-
-    // Productividad por usuario
-    new Chart(document.getElementById('productivityChart'), {
-        type: 'bar',
-        data: {
-            labels: {{ productivity_labels }},
-            datasets: [
-                { label: 'Completadas', data: {{ productivity_completed }}, backgroundColor: '#10B981' },
-                { label: 'Total', data: {{ productivity_total }}, backgroundColor: '#3B82F6' }
-            ]
-        },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true, stepSize: 1 } } }
-    });
-
-    // Progreso del proyecto
-    new Chart(document.getElementById('projectProgressChart'), {
-        type: 'doughnut',
-        data: {
-            labels: {{ progress_labels }},
-            datasets: [{
-                label: 'Progreso',
-                data: {{ progress_data }},
-                backgroundColor: ['#10B981', '#E5E7EB'],
-                borderWidth: 1
-            }]
-        },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: function(ctx){ return ctx.label + ': ' + ctx.parsed + '%'; } } } } }
-    });
-
-    // Burndown
-    new Chart(document.getElementById('burndownChart'), {
-        type: 'line',
-        data: { labels: {{ burndown_labels|safe }}, datasets: [{ label: 'Remaining Hours', data: {{ burndown_data|safe }}, borderColor: '#EF4444', tension: 0.3 }] }
-    });
-</script>
 {% endblock content %}

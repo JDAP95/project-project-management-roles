@@ -54,13 +54,27 @@
 
                 <!-- ROLE -->
                 <div>
-                    <label for="role" class="block text-sm font-medium text-gray-700 mb-1">Role</label>
-                    <select name="role" id="role" class="border rounded px-2 py-1 w-full">
-                        <option value="">Todos</option>
-                        <option value="MANAGER" {% if role_filter == "MANAGER" %}selected{% endif %}>Manager</option>
-                        <option value="DEVELOPER" {% if role_filter == "DEVELOPER" %}selected{% endif %}>Developer</option>
-                        <option value="QA" {% if role_filter == "QA" %}selected{% endif %}>QA</option>
-                        <option value="DEVOPS" {% if role_filter == "DEVOPS" %}selected{% endif %}>DevOps</option>
+                    <label for="role"
+                        class="block text-sm font-medium text-gray-700 mb-1">
+                        Role
+                    </label>
+
+                    <select name="role"
+                            id="role"
+                            class="border rounded px-2 py-1 w-full">
+
+                        <option value="">All roles</option>
+
+                        {% for role in available_roles %}
+
+                            <option value="{{ role.code }}"
+                                    {% if role_filter == role.code %}selected{% endif %}>
+                                {{ role.name }}
+                                {% if not role.is_active %}(Inactive){% endif %}
+                            </option>
+
+                        {% endfor %}
+
                     </select>
                 </div>
 
@@ -125,28 +139,78 @@
     </div>
 </div>
 
+<!-- SECURE CHART DATA -->
+{{ portfolio_labels|json_script:"portfolio-labels" }}
+{{ portfolio_progress|json_script:"portfolio-progress" }}
+{{ portfolio_overdue|json_script:"portfolio-overdue" }}
+{{ portfolio_productivity|json_script:"portfolio-productivity" }}
+
 <!-- CHART.JS -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
 <script>
-const chartOptions = { responsive: true, maintainAspectRatio: false };
+    const portfolioLabels = JSON.parse(
+        document.getElementById("portfolio-labels").textContent
+    );
 
-new Chart(document.getElementById('progressChart'), {
-    type: 'bar',
-    data: { labels: {{ portfolio_labels|safe }}, datasets: [{ label: 'Progress %', data: {{ portfolio_progress|safe }}, backgroundColor: '#3B82F6' }] },
-    options: chartOptions
-});
+    const portfolioProgress = JSON.parse(
+        document.getElementById("portfolio-progress").textContent
+    );
 
-new Chart(document.getElementById('riskChart'), {
-    type: 'bar',
-    data: { labels: {{ portfolio_labels|safe }}, datasets: [{ label: 'Overdue Tasks', data: {{ portfolio_overdue|safe }}, backgroundColor: '#EF4444' }] },
-    options: chartOptions
-});
+    const portfolioOverdue = JSON.parse(
+        document.getElementById("portfolio-overdue").textContent
+    );
 
-new Chart(document.getElementById('productivityChart'), {
-    type: 'bar',
-    data: { labels: {{ portfolio_labels|safe }}, datasets: [{ label: 'Team Productivity %', data: {{ portfolio_productivity|safe }}, backgroundColor: '#10B981' }] },
-    options: chartOptions
-});
+    const portfolioProductivity = JSON.parse(
+        document.getElementById("portfolio-productivity").textContent
+    );
+
+    const chartOptions = {
+        responsive: true,
+        maintainAspectRatio: false
+    };
+
+    // Progress Chart
+    new Chart(document.getElementById("progressChart"), {
+        type: "bar",
+        data: {
+            labels: portfolioLabels,
+            datasets: [{
+                label: "Progress %",
+                data: portfolioProgress,
+                backgroundColor: "#3B82F6"
+            }]
+        },
+        options: chartOptions
+    });
+
+    // Risk Chart
+    new Chart(document.getElementById("riskChart"), {
+        type: "bar",
+        data: {
+            labels: portfolioLabels,
+            datasets: [{
+                label: "Overdue Tasks",
+                data: portfolioOverdue,
+                backgroundColor: "#EF4444"
+            }]
+        },
+        options: chartOptions
+    });
+
+    // Productivity Chart
+    new Chart(document.getElementById("productivityChart"), {
+        type: "bar",
+        data: {
+            labels: portfolioLabels,
+            datasets: [{
+                label: "Team Productivity %",
+                data: portfolioProductivity,
+                backgroundColor: "#10B981"
+            }]
+        },
+        options: chartOptions
+    });
 </script>
 
 {% endblock content %}
