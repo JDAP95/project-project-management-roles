@@ -7,6 +7,9 @@ from users.models import User
 from projects.models import Project
 
 from .permissions import (
+    is_active_authenticated_user,
+    is_active_superuser,
+    can_manage_projects,
     get_accessible_projects,
     get_manageable_projects,
     get_accessible_assignments,
@@ -25,24 +28,31 @@ from .permissions import (
 # ==========================================================
 
 
+class ActiveUserRequiredMixin(LoginRequiredMixin):
+    """Restricts access to authenticated and active users."""
+
+    def dispatch(self, request, *args, **kwargs):
+        if not is_active_authenticated_user(request.user):
+            return self.handle_no_permission()
+
+        return super().dispatch(request, *args, **kwargs)
+
+
 class SuperuserRequiredMixin(UserPassesTestMixin):
-    """Restricts access to superusers."""
+    """Restricts access to active superusers."""
 
     def test_func(self) -> bool:
-        user = self.request.user
-
-        return user.is_authenticated and user.is_superuser
+        return is_active_superuser(
+            self.request.user
+        )
 
 
 class ManagerRequiredMixin(UserPassesTestMixin):
-    """Restricts access to managers and superusers."""
+    """Restricts access to active managers and superusers."""
 
     def test_func(self) -> bool:
-        user = self.request.user
-
-        return user.is_authenticated and (
-            user.is_superuser
-            or user.account_type == User.AccountType.MANAGER
+        return can_manage_projects(
+            self.request.user
         )
 
 
@@ -63,8 +73,13 @@ class MemberManagementMixin(ManagerRequiredMixin):
             is_staff=False,
         )
 
-        if not user.is_superuser:
-            queryset = queryset.filter(created_by=user)
+        if not can_manage_projects(user):
+            return queryset.none()
+
+        if not is_active_superuser(user):
+            queryset = queryset.filter(
+                created_by=user,
+            )
 
         return queryset
 
@@ -83,19 +98,23 @@ class ProjectManagerRequiredMixin(ManagerRequiredMixin):
         )
 
     def test_func(self) -> bool:
-
         if not super().test_func():
             return False
 
         project = self.get_project()
 
+        if project is None or project.pk is None:
+            return False
+
         return get_manageable_projects(
             user=self.request.user,
-            queryset=Project.objects.filter(pk=project.pk),
+            queryset=Project.objects.filter(
+                pk=project.pk,
+            ),
         ).exists()
 
 
-class ProjectAccessMixin(LoginRequiredMixin):
+class ProjectAccessMixin(ActiveUserRequiredMixin):
     """Restricts project access according to account type and ownership."""
 
     def get_queryset(self):
@@ -120,7 +139,7 @@ class ProjectManagementMixin(ManagerRequiredMixin):
 # ==========================================================
 
 
-class AssignmentAccessMixin(LoginRequiredMixin):
+class AssignmentAccessMixin(ActiveUserRequiredMixin):
     """Restricts access to assignments in accessible projects."""
 
     def get_queryset(self):
@@ -145,7 +164,7 @@ class AssignmentManagementMixin(ManagerRequiredMixin):
 # ==========================================================
 
 
-class TaskAccessMixin(LoginRequiredMixin):
+class TaskAccessMixin(ActiveUserRequiredMixin):
     """Restricts access to tasks in accessible projects."""
 
     def get_queryset(self):
@@ -165,7 +184,7 @@ class TaskManagementMixin(ManagerRequiredMixin):
         )
 
 
-class TaskProgressMixin(LoginRequiredMixin):
+class TaskProgressMixin(ActiveUserRequiredMixin):
     """Restricts task progress updates to authorized users."""
 
     def get_queryset(self):
@@ -191,10 +210,7 @@ class PrivateChatCreateMixin(UserPassesTestMixin):
     def test_func(self) -> bool:
         user = self.request.user
 
-        if not user.is_authenticated:
-            return False
-
-        if not user.is_active:
+        if not is_active_authenticated_user(user):
             return False
 
         project = self.get_project()
@@ -205,7 +221,7 @@ class PrivateChatCreateMixin(UserPassesTestMixin):
         )
 
 
-class ChatAccessMixin(LoginRequiredMixin):
+class ChatAccessMixin(ActiveUserRequiredMixin):
     """Restricts access to authorized public and private chats."""
 
     def get_queryset(self):
@@ -215,7 +231,7 @@ class ChatAccessMixin(LoginRequiredMixin):
         )
 
 
-class MessageAccessMixin(LoginRequiredMixin):
+class MessageAccessMixin(ActiveUserRequiredMixin):
     """Restricts access to messages in accessible chats."""
 
     def get_queryset(self):

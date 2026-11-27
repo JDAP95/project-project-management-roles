@@ -1,25 +1,57 @@
 from django.contrib.auth.views import LoginView, LogoutView
-from django.contrib.auth.mixins import LoginRequiredMixin
-from django.views.generic import CreateView, TemplateView, ListView, UpdateView, View, FormView
+
+from django.views.generic import (
+    CreateView,
+    TemplateView,
+    ListView,
+    UpdateView,
+    View,
+    FormView,
+)
+
 from django.views.generic.detail import SingleObjectMixin
 from django.http import HttpResponseBadRequest
 from django.urls import reverse_lazy
 from django.shortcuts import redirect
+from django.db.models import Sum, Q, Count
+
 from .models import User
-from .forms import LoginForm, RegisterForm, MemberCreationForm, MemberUpdateForm, MemberPasswordForm
+
+from .forms import (
+    LoginForm,
+    RegisterForm,
+    MemberCreationForm,
+    MemberUpdateForm,
+    MemberPasswordForm,
+)
+
 from tasks.models import Task
 from projects.models import Project
-from django.db.models import Sum, Q, Count
-from core.mixins import ManagerRequiredMixin, MemberManagementMixin
-from .forms import MemberCreationForm
-from core.permissions import get_accessible_projects, get_accessible_tasks, get_manageable_tasks, get_updatable_tasks
+
+from core.mixins import (
+    ActiveUserRequiredMixin,
+    ManagerRequiredMixin,
+    MemberManagementMixin,
+)
+
+from core.permissions import (
+    is_active_authenticated_user,
+    get_accessible_projects,
+    get_accessible_tasks,
+    get_manageable_tasks,
+    get_updatable_tasks,
+)
+
+
+# ==========================================================
+# AUTHENTICATION
+# ==========================================================
 
 
 class UserLogin(LoginView):
-    model = User
     template_name = "users/login.html"
     authentication_form = LoginForm
-    success_url = reverse_lazy("projects:list")
+    next_page = reverse_lazy("projects:list")
 
 
 class UserRegister(CreateView):
@@ -28,9 +60,25 @@ class UserRegister(CreateView):
     form_class = RegisterForm
     success_url = reverse_lazy("users:login")
 
+    def dispatch(self, request, *args, **kwargs):
+        if is_active_authenticated_user(request.user):
+            return redirect("users:user-dashboard")
+
+        return super().dispatch(request, *args, **kwargs)
+
 
 class UserLogout(LogoutView):
     next_page = reverse_lazy("users:login")
+
+    http_method_names = [
+        "post",
+        "options",
+    ]
+
+
+# ==========================================================
+# MEMBER MANAGEMENT
+# ==========================================================
 
 
 class UserCreate(ManagerRequiredMixin, CreateView):
@@ -41,8 +89,11 @@ class UserCreate(ManagerRequiredMixin, CreateView):
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
+
         kwargs["manager"] = self.request.user
+
         return kwargs
+
 
 class UserUpdate(MemberManagementMixin, UpdateView):
     model = User
@@ -55,48 +106,106 @@ class UserList(MemberManagementMixin, ListView):
     model = User
     template_name = "users/user_list.html"
     context_object_name = "members"
+
     ordering = ["username"]
 
 
-class UserStatusUpdate(MemberManagementMixin, SingleObjectMixin, View):
+# ==========================================================
+# MEMBER STATUS MANAGEMENT
+# ==========================================================
+
+
+class UserStatusUpdate(
+    MemberManagementMixin,
+    SingleObjectMixin,
+    View,
+):
     model = User
-    http_method_names = ["post"]
+
+    http_method_names = [
+        "post",
+        "options",
+    ]
 
     def post(self, request, *args, **kwargs):
         member = self.get_object()
 
         action = request.POST.get("action")
 
-        if action == "deactivate":
-            member.is_active = False
-        elif action == "activate":
-            member.is_active = True
-        else:
-            return HttpResponseBadRequest("Invalid action")
+        if action not in ("activate", "deactivate"):
+            return HttpResponseBadRequest(
+                "Invalid action."
+            )
 
-        member.save(update_fields=["is_active", "updated_at"])
+        if (
+            action == "deactivate"
+            and member.pk == request.user.pk
+        ):
+            return HttpResponseBadRequest(
+                "You cannot deactivate your own account."
+            )
+
+        new_status = action == "activate"
+
+        if member.is_active != new_status:
+            member.is_active = new_status
+
+            member.save(
+                update_fields=[
+                    "is_active",
+                    "updated_at",
+                ],
+            )
 
         return redirect("users:list")
 
 
-class UserPasswordUpdate(MemberManagementMixin, SingleObjectMixin, FormView):
+# ==========================================================
+# MEMBER PASSWORD MANAGEMENT
+# ==========================================================
+
+
+class UserPasswordUpdate(
+    MemberManagementMixin,
+    SingleObjectMixin,
+    FormView,
+):
     model = User
     template_name = "users/user_password_form.html"
     form_class = MemberPasswordForm
     success_url = reverse_lazy("users:list")
 
+    http_method_names = [
+        "get",
+        "post",
+        "head",
+        "options",
+    ]
+
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
+
         self.object = self.get_object()
+
         kwargs["user"] = self.object
+
         return kwargs
 
     def form_valid(self, form):
         form.save()
+
         return super().form_valid(form)
 
 
-class UserDashboard(LoginRequiredMixin, TemplateView):
+# ==========================================================
+# PERSONAL DASHBOARD
+# ==========================================================
+
+
+class UserDashboard(
+    ActiveUserRequiredMixin,
+    TemplateView,
+):
     template_name = "users/dashboard.html"
 
     def get_context_data(self, **kwargs):
@@ -113,7 +222,9 @@ class UserDashboard(LoginRequiredMixin, TemplateView):
         # Personal tasks within accessible projects
         tasks = get_accessible_tasks(
             user=user,
-            queryset=Task.objects.filter(assigned_to=user),
+            queryset=Task.objects.filter(
+                assigned_to=user,
+            ),
         )
 
         # Task KPIs
@@ -184,21 +295,30 @@ class UserDashboard(LoginRequiredMixin, TemplateView):
 
         # Permissions for displayed tasks
         displayed_tasks = Task.objects.filter(
-            pk__in=[task.pk for task in context["tasks"]]
+            pk__in=[
+                task.pk
+                for task in context["tasks"]
+            ],
         )
 
         context["manageable_task_ids"] = set(
             get_manageable_tasks(
                 user=user,
                 queryset=displayed_tasks,
-            ).values_list("pk", flat=True)
+            ).values_list(
+                "pk",
+                flat=True,
+            )
         )
 
         context["updatable_task_ids"] = set(
             get_updatable_tasks(
                 user=user,
                 queryset=displayed_tasks,
-            ).values_list("pk", flat=True)
+            ).values_list(
+                "pk",
+                flat=True,
+            )
         )
 
         return context

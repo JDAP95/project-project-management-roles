@@ -1,10 +1,13 @@
 from django.contrib import admin
 
+from core.admin_mixins import ReadOnlyModelAdmin
+
 from assignments.models import Assignment
 
 
 @admin.register(Assignment)
-class AssignmentAdmin(admin.ModelAdmin):
+class AssignmentAdmin(ReadOnlyModelAdmin):
+
     model = Assignment
 
     list_display = (
@@ -81,6 +84,7 @@ class AssignmentAdmin(admin.ModelAdmin):
         description="Project Owner",
     )
     def is_project_owner(self, obj):
+
         return obj.user_id == obj.project.created_by_id
 
     @admin.display(
@@ -88,36 +92,5 @@ class AssignmentAdmin(admin.ModelAdmin):
         description="System Role",
     )
     def is_system_role(self, obj):
+
         return obj.role.is_reserved
-
-    # ======================================================
-    # ADMIN PERMISSIONS
-    # ======================================================
-
-    def has_module_permission(self, request):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
-
-    def has_view_permission(self, request, obj=None):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        return False
-
-    # ======================================================
-    # ADMIN ACTIONS
-    # ======================================================
-
-    def get_actions(self, request):
-        return {}

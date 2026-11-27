@@ -1,10 +1,13 @@
 from django.contrib import admin
 
+from core.admin_mixins import ReadOnlyModelAdmin
+
 from tasks.models import Task
 
 
 @admin.register(Task)
-class TaskAdmin(admin.ModelAdmin):
+class TaskAdmin(ReadOnlyModelAdmin):
+
     model = Task
 
     list_display = (
@@ -116,35 +119,3 @@ class TaskAdmin(admin.ModelAdmin):
             },
         ),
     )
-
-    # ======================================================
-    # ADMIN PERMISSIONS
-    # ======================================================
-
-    def has_module_permission(self, request):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
-
-    def has_view_permission(self, request, obj=None):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        return False
-
-    # ======================================================
-    # ADMIN ACTIONS
-    # ======================================================
-
-    def get_actions(self, request):
-        return {}

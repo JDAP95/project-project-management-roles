@@ -1,14 +1,23 @@
 from .models import Project
 from .forms import ProjectForm
 from roles.models import Role
-from users.models import User
 from tasks.models import Task
 from django.utils import timezone
 from assignments.models import Assignment
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView, TemplateView
-from django.contrib.auth.mixins import LoginRequiredMixin
-from core.mixins import ManagerRequiredMixin, ProjectAccessMixin, ProjectManagementMixin
-from core.permissions import get_accessible_projects, get_manageable_projects, get_manageable_tasks, get_updatable_tasks
+from core.mixins import (
+    ActiveUserRequiredMixin,
+    ManagerRequiredMixin,
+    ProjectAccessMixin,
+    ProjectManagementMixin,
+)
+from core.permissions import (
+    can_manage_projects,
+    get_accessible_projects,
+    get_manageable_projects,
+    get_manageable_tasks,
+    get_updatable_tasks,
+)
 from messaging.services import get_or_create_public_chat
 from django.urls import reverse_lazy
 from django.db.models import Avg
@@ -75,6 +84,7 @@ class ProjectDetail(ProjectAccessMixin, DetailView):
 
 
 class ProjectCreate(ManagerRequiredMixin, CreateView):
+    http_method_names = ["get", "post", "head", "options"]
     model = Project
     form_class = ProjectForm
     template_name = "projects/project_form.html"
@@ -113,6 +123,7 @@ class ProjectCreate(ManagerRequiredMixin, CreateView):
 
 
 class ProjectUpdate(ProjectManagementMixin, UpdateView):
+    http_method_names = ["get", "post", "head", "options"]
     model = Project
     form_class = ProjectForm
     template_name = "projects/project_form.html"
@@ -120,11 +131,12 @@ class ProjectUpdate(ProjectManagementMixin, UpdateView):
 
 
 class ProjectDelete(ProjectManagementMixin, DeleteView):
+    http_method_names = ["get", "post", "head", "options"]
     model = Project
     template_name = "projects/project_delete.html"
     success_url = reverse_lazy("projects:list")
 
-    
+
 
 class ProjectDashboard(ProjectAccessMixin, DetailView):
     model = Project
@@ -144,10 +156,10 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
         # ---------- KPIs ----------
 
         total_tasks = tasks.count()
-        completed = tasks.filter(status="done").count()
-        in_progress = tasks.filter(status="in_progress").count()
-        pending = tasks.filter(status="todo").count()
-        blocked = tasks.filter(status="blocked").count()
+        completed = tasks.filter(status=Task.Status.DONE).count()
+        in_progress = tasks.filter(status=Task.Status.IN_PROGRESS).count()
+        pending = tasks.filter(status=Task.Status.TODO).count()
+        blocked = tasks.filter(status=Task.Status.BLOCKED).count()
 
         context.update({
             "tasks": tasks,
@@ -190,7 +202,7 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
         overdue = tasks.filter(
             due_date__lt=today
         ).exclude(
-            status="done"
+            status=Task.Status.DONE
         ).count()
 
         context["overdue_tasks"] = overdue
@@ -250,7 +262,7 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
             productivity[member.user] = {
                 "total": user_tasks.count(),
                 "completed": user_tasks.filter(
-                    status="done"
+                    status=Task.Status.DONE
                 ).count(),
             }
 
@@ -312,7 +324,14 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
                 project.end_date - project.start_date
             ).days + 1
 
-            for i in range(days):
+            # Sample at most 366 points, including both endpoints.
+            point_count = min(max(days, 0), 366)
+            offsets = (
+                [0] if point_count == 1 else
+                [i * (days - 1) // (point_count - 1) for i in range(point_count)]
+            )
+
+            for i in offsets:
 
                 day = project.start_date + timedelta(days=i)
 
@@ -376,7 +395,7 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
         last_week = timezone.now() - timedelta(days=7)
 
         velocity = tasks.filter(
-            status="done",
+            status=Task.Status.DONE,
             completed_at__gte=last_week,
             completed_at__lte=timezone.now(),
         ).count()
@@ -452,8 +471,8 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
         context["badges"] = badges
 
         return context
-    
-class GlobalDashboard(LoginRequiredMixin, TemplateView):
+
+class GlobalDashboard(ActiveUserRequiredMixin, TemplateView):
     template_name = "projects/global_dashboard.html"
 
     def get_context_data(self, **kwargs):
@@ -461,8 +480,9 @@ class GlobalDashboard(LoginRequiredMixin, TemplateView):
         user = self.request.user
 
         # Filtros desde GET
-        status_filter = self.request.GET.get("status")  # planned, active, completed
-        role_filter = self.request.GET.get("role")      # MANAGER, DEVELOPER, QA, DEVOPS
+        status_filter = self.request.GET.get("status", "").strip().lower()
+        role_filter = self.request.GET.get("role", "").strip().upper()
+        today = timezone.localdate()
 
         projects = get_accessible_projects(user=user, queryset=Project.objects.all())
         context["available_roles"] = Role.objects.filter(
@@ -471,10 +491,20 @@ class GlobalDashboard(LoginRequiredMixin, TemplateView):
         ).distinct().order_by("name")
 
         if status_filter:
-            projects = projects.filter(status=status_filter.lower())
+            valid_statuses = {value for value, _ in Project._meta.get_field("status").flatchoices}
+            projects = (
+                projects.filter(status=status_filter)
+                if status_filter in valid_statuses else projects.none()
+            )
 
         if role_filter:
-            projects = projects.filter(assignments__user=user, assignments__role__code=role_filter.upper()).distinct()
+            if len(role_filter) > Role._meta.get_field("code").max_length:
+                projects = projects.none()
+            else:
+                projects = projects.filter(
+                    assignments__user=user,
+                    assignments__role__code=role_filter,
+                ).distinct()
 
         portfolio_data = []
         total_tasks_global = completed_global = pending_global = in_progress_global = overdue_global = 0
@@ -483,10 +513,10 @@ class GlobalDashboard(LoginRequiredMixin, TemplateView):
         for project in projects:
             tasks = project.tasks.all()
             total_tasks = tasks.count()
-            completed_tasks = tasks.filter(status="done").count()
-            in_progress_tasks = tasks.filter(status="in_progress").count()
-            pending_tasks = tasks.filter(status="todo").count()
-            overdue_tasks = tasks.filter(due_date__lt=timezone.now().date()).exclude(status="done").count()
+            completed_tasks = tasks.filter(status=Task.Status.DONE).count()
+            in_progress_tasks = tasks.filter(status=Task.Status.IN_PROGRESS).count()
+            pending_tasks = tasks.filter(status=Task.Status.TODO).count()
+            overdue_tasks = tasks.filter(due_date__lt=today).exclude(status=Task.Status.DONE).count()
 
             total_est_hours = sum(t.estimated_hours or 0 for t in tasks)
             total_act_hours = sum(t.actual_hours or 0 for t in tasks)
@@ -568,10 +598,7 @@ class GlobalDashboard(LoginRequiredMixin, TemplateView):
         })
 
         # Rol del usuario
-        context["is_manager"] = (
-            user.is_superuser
-            or user.account_type == User.AccountType.MANAGER
-        )
+        context["is_manager"] = can_manage_projects(user)
 
         # Filtros actuales
         context["status_filter"] = status_filter or ""

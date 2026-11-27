@@ -1,11 +1,14 @@
 from django.contrib import admin
 
+from core.admin_mixins import SuperuserModelAdmin
+
 from .models import Role
 from .forms import RoleForm
 
 
 @admin.register(Role)
-class RoleAdmin(admin.ModelAdmin):
+class RoleAdmin(SuperuserModelAdmin):
+
     model = Role
     form = RoleForm
 
@@ -45,35 +48,16 @@ class RoleAdmin(admin.ModelAdmin):
         description="System Role",
     )
     def is_system_role(self, obj):
+
         return obj.is_reserved
 
     # ======================================================
     # ADMIN PERMISSIONS
     # ======================================================
 
-    def has_module_permission(self, request):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
-
-    def has_view_permission(self, request, obj=None):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
-
-    def has_add_permission(self, request):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
-
     def has_change_permission(self, request, obj=None):
-        if not (
-            request.user.is_active
-            and request.user.is_superuser
-        ):
+
+        if not super().has_change_permission(request, obj):
             return False
 
         if obj is not None and obj.is_reserved:
@@ -82,13 +66,12 @@ class RoleAdmin(admin.ModelAdmin):
         return True
 
     def has_delete_permission(self, request, obj=None):
-        if not (
-            request.user.is_active
-            and request.user.is_superuser
-        ):
+
+        if not super().has_delete_permission(request, obj):
             return False
 
         if obj is not None:
+
             if obj.is_reserved:
                 return False
 
@@ -96,14 +79,3 @@ class RoleAdmin(admin.ModelAdmin):
                 return False
 
         return True
-
-    # ======================================================
-    # ADMIN ACTIONS
-    # ======================================================
-
-    def get_actions(self, request):
-        actions = super().get_actions(request)
-
-        actions.pop("delete_selected", None)
-
-        return actions

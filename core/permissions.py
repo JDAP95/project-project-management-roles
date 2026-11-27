@@ -7,6 +7,57 @@ from messaging.models import Chat, Message
 
 
 # ==========================================================
+# GENERAL PERMISSIONS
+# ==========================================================
+
+
+def is_active_authenticated_user(user):
+    """Checks whether the user is authenticated and active."""
+
+    return (
+        user is not None
+        and user.is_authenticated
+        and user.is_active
+    )
+
+
+def is_active_superuser(user):
+    """Checks whether the user is an active superuser."""
+
+    return (
+        is_active_authenticated_user(user)
+        and user.is_superuser
+    )
+
+
+def is_manager(user):
+    """Checks whether the user has an active manager account."""
+
+    return (
+        is_active_authenticated_user(user)
+        and user.account_type == User.AccountType.MANAGER
+    )
+
+
+def is_member(user):
+    """Checks whether the user has an active member account."""
+
+    return (
+        is_active_authenticated_user(user)
+        and user.account_type == User.AccountType.MEMBER
+    )
+
+
+def can_manage_projects(user):
+    """Checks whether the user can manage projects in principle."""
+
+    return (
+        is_active_superuser(user)
+        or is_manager(user)
+    )
+
+
+# ==========================================================
 # PROJECT PERMISSIONS
 # ==========================================================
 
@@ -14,30 +65,35 @@ from messaging.models import Chat, Message
 def get_accessible_projects(user, queryset):
     """Returns the projects accessible to the given user."""
 
-    if not user.is_authenticated:
+    if not is_active_authenticated_user(user):
         return queryset.none()
 
-    if user.is_superuser:
+    if is_active_superuser(user):
         return queryset
 
-    if user.account_type == User.AccountType.MANAGER:
-        return queryset.filter(created_by=user)
+    if is_manager(user):
+        return queryset.filter(
+            created_by=user,
+        )
 
-    return queryset.filter(
-        assignments__user=user
-    ).distinct()
+    if is_member(user):
+        return queryset.filter(
+            assignments__user=user,
+        ).distinct()
+
+    return queryset.none()
 
 
 def get_manageable_projects(user, queryset):
     """Returns the projects manageable by the given user."""
 
-    if not user.is_authenticated:
+    if not is_active_authenticated_user(user):
         return queryset.none()
 
-    if user.is_superuser:
+    if is_active_superuser(user):
         return queryset
 
-    if user.account_type != User.AccountType.MANAGER:
+    if not is_manager(user):
         return queryset.none()
 
     return queryset.filter(
@@ -62,7 +118,7 @@ def get_accessible_assignments(user, queryset):
     )
 
     return queryset.filter(
-        project__in=accessible_projects
+        project__in=accessible_projects,
     )
 
 
@@ -75,11 +131,11 @@ def get_manageable_assignments(user, queryset):
     )
 
     return queryset.filter(
-        project__in=manageable_projects
+        project__in=manageable_projects,
     ).exclude(
-        role__code=Role.MANAGER_CODE
+        role__code__iexact=Role.MANAGER_CODE,
     ).exclude(
-        user_id=F("project__created_by_id")
+        user_id=F("project__created_by_id"),
     )
 
 
@@ -93,17 +149,17 @@ def get_assignable_users(user):
         is_staff=False,
     )
 
-    if not user.is_authenticated:
+    if not is_active_authenticated_user(user):
         return queryset.none()
 
-    if user.is_superuser:
+    if is_active_superuser(user):
         return queryset.order_by("username")
 
-    if user.account_type != User.AccountType.MANAGER:
+    if not is_manager(user):
         return queryset.none()
 
     return queryset.filter(
-        created_by=user
+        created_by=user,
     ).order_by("username")
 
 
@@ -111,18 +167,12 @@ def get_assignable_roles(user):
     """Returns the active roles available for manual assignment."""
 
     queryset = Role.objects.filter(
-        is_active=True
+        is_active=True,
     ).exclude(
-        code=Role.MANAGER_CODE
+        code__iexact=Role.MANAGER_CODE,
     )
 
-    if not user.is_authenticated:
-        return queryset.none()
-
-    if user.is_superuser:
-        return queryset.order_by("name")
-
-    if user.account_type != User.AccountType.MANAGER:
+    if not can_manage_projects(user):
         return queryset.none()
 
     return queryset.order_by("name")
@@ -142,7 +192,7 @@ def get_accessible_tasks(user, queryset):
     )
 
     return queryset.filter(
-        project__in=accessible_projects
+        project__in=accessible_projects,
     )
 
 
@@ -155,27 +205,27 @@ def get_manageable_tasks(user, queryset):
     )
 
     return queryset.filter(
-        project__in=manageable_projects
+        project__in=manageable_projects,
     )
 
 
 def get_updatable_tasks(user, queryset):
     """Returns the tasks whose progress the given user can update."""
 
-    if not user.is_authenticated:
+    if not is_active_authenticated_user(user):
         return queryset.none()
 
-    if not user.is_active:
-        return queryset.none()
-
-    if user.is_superuser:
+    if is_active_superuser(user):
         return queryset
 
-    if user.account_type == User.AccountType.MANAGER:
+    if is_manager(user):
         return get_manageable_tasks(
             user=user,
             queryset=queryset,
         )
+
+    if not is_member(user):
+        return queryset.none()
 
     accessible_tasks = get_accessible_tasks(
         user=user,
@@ -183,7 +233,7 @@ def get_updatable_tasks(user, queryset):
     )
 
     return accessible_tasks.filter(
-        assigned_to=user
+        assigned_to=user,
     )
 
 
@@ -194,10 +244,7 @@ def get_task_assignable_users(user, project):
         is_active=True,
     )
 
-    if not user.is_authenticated:
-        return queryset.none()
-
-    if not user.is_active:
+    if not can_manage_projects(user):
         return queryset.none()
 
     if project is None or project.pk is None:
@@ -225,10 +272,7 @@ def get_task_assignable_users(user, project):
 def get_accessible_chats(user, queryset):
     """Returns the public and private chats accessible to the user."""
 
-    if not user.is_authenticated:
-        return queryset.none()
-
-    if not user.is_active:
+    if not is_active_authenticated_user(user):
         return queryset.none()
 
     accessible_projects = get_accessible_projects(
@@ -240,7 +284,10 @@ def get_accessible_chats(user, queryset):
         project__in=accessible_projects,
     ).filter(
         Q(is_private=False)
-        | Q(is_private=True, participants=user)
+        | Q(
+            is_private=True,
+            participants=user,
+        )
     ).distinct()
 
 
@@ -260,10 +307,7 @@ def get_accessible_messages(user, queryset):
 def can_create_private_chat(user, project):
     """Checks whether the user can create a private chat."""
 
-    if not user.is_authenticated:
-        return False
-
-    if not user.is_active:
+    if not is_active_authenticated_user(user):
         return False
 
     if project is None or project.pk is None:
@@ -298,6 +342,9 @@ def get_chat_assignable_users(user, project):
 def can_send_message(user, chat):
     """Checks whether the user can send messages to the chat."""
 
+    if not is_active_authenticated_user(user):
+        return False
+
     if chat is None or chat.pk is None:
         return False
 
@@ -309,6 +356,9 @@ def can_send_message(user, chat):
 
 def can_read_message(user, message):
     """Checks whether the user can access the message."""
+
+    if not is_active_authenticated_user(user):
+        return False
 
     if message is None or message.pk is None:
         return False

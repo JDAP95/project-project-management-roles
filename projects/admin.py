@@ -1,11 +1,14 @@
 from django.contrib import admin
 
+from core.admin_mixins import SuperuserModelAdmin
+
 from projects.models import Project
 from projects.forms import ProjectForm
 
 
 @admin.register(Project)
-class ProjectAdmin(admin.ModelAdmin):
+class ProjectAdmin(SuperuserModelAdmin):
+
     model = Project
     form = ProjectForm
 
@@ -92,37 +95,10 @@ class ProjectAdmin(admin.ModelAdmin):
     # ADMIN PERMISSIONS
     # ======================================================
 
-    def has_module_permission(self, request):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
-
-    def has_view_permission(self, request, obj=None):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
-
     def has_add_permission(self, request):
-        return False
 
-    def has_change_permission(self, request, obj=None):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
+        return False
 
     def has_delete_permission(self, request, obj=None):
+
         return False
-
-    # ======================================================
-    # ADMIN ACTIONS
-    # ======================================================
-
-    def get_actions(self, request):
-        actions = super().get_actions(request)
-
-        actions.pop("delete_selected", None)
-
-        return actions

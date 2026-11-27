@@ -3,9 +3,19 @@ from django.contrib.auth.admin import UserAdmin
 
 from users.models import User
 
+from core.admin_mixins import (
+    SuperuserAdminMixin,
+    NoBulkActionsAdminMixin,
+)
+
 
 @admin.register(User)
-class CustomUserAdmin(UserAdmin):
+class CustomUserAdmin(
+    NoBulkActionsAdminMixin,
+    SuperuserAdminMixin,
+    UserAdmin,
+):
+
     model = User
 
     list_display = (
@@ -98,37 +108,30 @@ class CustomUserAdmin(UserAdmin):
     # ADMIN PERMISSIONS
     # ======================================================
 
-    def has_module_permission(self, request):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
-
-    def has_view_permission(self, request, obj=None):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
-
     def has_add_permission(self, request):
         return False
-
-    def has_change_permission(self, request, obj=None):
-        return (
-            request.user.is_active
-            and request.user.is_superuser
-        )
 
     def has_delete_permission(self, request, obj=None):
         return False
 
     # ======================================================
-    # ADMIN ACTIONS
+    # SUPERUSER PROTECTION
     # ======================================================
 
-    def get_actions(self, request):
-        actions = super().get_actions(request)
+    def get_readonly_fields(self, request, obj=None):
 
-        actions.pop("delete_selected", None)
+        readonly_fields = list(
+            super().get_readonly_fields(request, obj)
+        )
 
-        return actions
+        if obj is not None and obj.pk == request.user.pk:
+
+            readonly_fields.extend(
+                (
+                    "is_active",
+                    "is_staff",
+                    "is_superuser",
+                )
+            )
+
+        return tuple(readonly_fields)

@@ -10,6 +10,8 @@ from django.urls import reverse
 from django.shortcuts import get_object_or_404
 from django.utils.functional import cached_property
 from django.db import transaction
+from django.http import HttpResponseRedirect
+from django.core.exceptions import PermissionDenied
 
 from core.mixins import (
     TaskAccessMixin,
@@ -23,6 +25,7 @@ from core.permissions import (
     get_manageable_projects,
     get_manageable_tasks,
     get_updatable_tasks,
+    get_task_assignable_users,
 )
 
 from projects.models import Project
@@ -72,11 +75,14 @@ class TaskList(TaskAccessMixin, ListView):
         project_id = self.get_project_filter()
 
         if project_id is not None:
-            queryset = queryset.filter(project_id=project_id)
+            queryset = queryset.filter(
+                project_id=project_id,
+            )
 
         return queryset.order_by(
             "project__name",
             "-created_at",
+            "-pk",
         )
 
     def get_context_data(self, **kwargs):
@@ -139,7 +145,9 @@ class TaskDetail(TaskAccessMixin, DetailView):
 
         user = self.request.user
 
-        queryset = Task.objects.filter(pk=self.object.pk)
+        queryset = Task.objects.filter(
+            pk=self.object.pk,
+        )
 
         context["project"] = self.object.project
 
@@ -166,6 +174,13 @@ class TaskCreate(ProjectManagerRequiredMixin, CreateView):
     model = Task
     template_name = "tasks/task_form.html"
     form_class = TaskForm
+
+    http_method_names = [
+        "get",
+        "post",
+        "head",
+        "options",
+    ]
 
     @cached_property
     def project(self):
@@ -202,8 +217,47 @@ class TaskCreate(ProjectManagerRequiredMixin, CreateView):
     @transaction.atomic
     def form_valid(self, form):
 
+        user = self.request.user
+
+        # Revalidate project management permission
+        can_manage_project = get_manageable_projects(
+            user=user,
+            queryset=Project.objects.filter(
+                pk=self.project.pk,
+            ),
+        ).exists()
+
+        if not can_manage_project:
+            raise PermissionDenied(
+                "You are not allowed to create tasks "
+                "in this project."
+            )
+
+        # Revalidate the selected assignee
+        assigned_to = form.cleaned_data.get(
+            "assigned_to",
+        )
+
+        if assigned_to is not None:
+
+            if not get_task_assignable_users(
+                user=user,
+                project=self.project,
+            ).filter(
+                pk=assigned_to.pk,
+            ).exists():
+
+                form.add_error(
+                    "assigned_to",
+                    "This user is no longer available "
+                    "for task assignment.",
+                )
+
+                return self.form_invalid(form)
+
+        # Protect project and creator
         form.instance.project = self.project
-        form.instance.created_by = self.request.user
+        form.instance.created_by = user
 
         update_task_lifecycle(form.instance)
 
@@ -228,20 +282,22 @@ class TaskUpdate(TaskManagementMixin, UpdateView):
     template_name = "tasks/task_form.html"
     form_class = TaskForm
 
+    http_method_names = [
+        "get",
+        "post",
+        "head",
+        "options",
+    ]
+
     def get_queryset(self):
 
-        queryset = super().get_queryset().select_related(
+        return super().get_queryset().select_related(
             "project",
             "assigned_to",
             "created_by",
+        ).filter(
+            project_id=self.kwargs["project_pk"],
         )
-
-        project_pk = self.kwargs.get("project_pk")
-
-        if project_pk is not None:
-            queryset = queryset.filter(project_id=project_pk)
-
-        return queryset
 
     def get_form_kwargs(self):
 
@@ -263,9 +319,81 @@ class TaskUpdate(TaskManagementMixin, UpdateView):
     @transaction.atomic
     def form_valid(self, form):
 
-        update_task_lifecycle(form.instance)
+        user = self.request.user
 
-        return super().form_valid(form)
+        # Retrieve the current authorized task
+        current_task = get_object_or_404(
+            get_manageable_tasks(
+                user=user,
+                queryset=Task.objects.all(),
+            ),
+            pk=self.object.pk,
+            project_id=self.kwargs["project_pk"],
+        )
+
+        assigned_to = form.cleaned_data.get(
+            "assigned_to",
+        )
+
+        assigned_to_id = (
+            assigned_to.pk
+            if assigned_to is not None
+            else None
+        )
+
+        # Validate new assignees
+        if (
+            assigned_to is not None
+            and assigned_to_id != current_task.assigned_to_id
+        ):
+
+            if not get_task_assignable_users(
+                user=user,
+                project=current_task.project,
+            ).filter(
+                pk=assigned_to_id,
+            ).exists():
+
+                form.add_error(
+                    "assigned_to",
+                    "This user is no longer available "
+                    "for task assignment.",
+                )
+
+                return self.form_invalid(form)
+
+        self.object = form.save(commit=False)
+
+        # Preserve protected relationships
+        self.object.project_id = current_task.project_id
+        self.object.created_by_id = current_task.created_by_id
+
+        # Preserve the current lifecycle timestamps
+        self.object.started_at = current_task.started_at
+        self.object.completed_at = current_task.completed_at
+
+        update_task_lifecycle(self.object)
+
+        # Persist only authorized fields
+        self.object.save(
+            update_fields=[
+                "title",
+                "description",
+                "status",
+                "priority",
+                "estimated_hours",
+                "actual_hours",
+                "due_date",
+                "assigned_to",
+                "started_at",
+                "completed_at",
+                "updated_at",
+            ],
+        )
+
+        return HttpResponseRedirect(
+            self.get_success_url()
+        )
 
     def get_success_url(self):
 
@@ -286,20 +414,22 @@ class TaskProgressUpdate(TaskProgressMixin, UpdateView):
     template_name = "tasks/task_progress_form.html"
     form_class = TaskProgressForm
 
+    http_method_names = [
+        "get",
+        "post",
+        "head",
+        "options",
+    ]
+
     def get_queryset(self):
 
-        queryset = super().get_queryset().select_related(
+        return super().get_queryset().select_related(
             "project",
             "assigned_to",
             "created_by",
+        ).filter(
+            project_id=self.kwargs["project_pk"],
         )
-
-        project_pk = self.kwargs.get("project_pk")
-
-        if project_pk is not None:
-            queryset = queryset.filter(project_id=project_pk)
-
-        return queryset
 
     def get_form_kwargs(self):
 
@@ -320,7 +450,19 @@ class TaskProgressUpdate(TaskProgressMixin, UpdateView):
     @transaction.atomic
     def form_valid(self, form):
 
-        self.object = form.save(commit=False)
+        # Retrieve the current task and revalidate permissions
+        self.object = get_object_or_404(
+            get_updatable_tasks(
+                user=self.request.user,
+                queryset=Task.objects.all(),
+            ),
+            pk=self.object.pk,
+            project_id=self.kwargs["project_pk"],
+        )
+
+        # Apply only authorized progress fields
+        self.object.status = form.cleaned_data["status"]
+        self.object.actual_hours = form.cleaned_data["actual_hours"]
 
         update_task_lifecycle(self.object)
 
@@ -331,12 +473,12 @@ class TaskProgressUpdate(TaskProgressMixin, UpdateView):
                 "started_at",
                 "completed_at",
                 "updated_at",
-            ]
+            ],
         )
 
-        from django.http import HttpResponseRedirect
-
-        return HttpResponseRedirect(self.get_success_url())
+        return HttpResponseRedirect(
+            self.get_success_url()
+        )
 
     def get_success_url(self):
 
@@ -365,18 +507,13 @@ class TaskDelete(TaskManagementMixin, DeleteView):
 
     def get_queryset(self):
 
-        queryset = super().get_queryset().select_related(
+        return super().get_queryset().select_related(
             "project",
             "assigned_to",
             "created_by",
+        ).filter(
+            project_id=self.kwargs["project_pk"],
         )
-
-        project_pk = self.kwargs.get("project_pk")
-
-        if project_pk is not None:
-            queryset = queryset.filter(project_id=project_pk)
-
-        return queryset
 
     def get_context_data(self, **kwargs):
 
@@ -385,6 +522,21 @@ class TaskDelete(TaskManagementMixin, DeleteView):
         context["project"] = self.object.project
 
         return context
+
+    @transaction.atomic
+    def form_valid(self, form):
+
+        # Revalidate task deletion permission
+        self.object = get_object_or_404(
+            get_manageable_tasks(
+                user=self.request.user,
+                queryset=Task.objects.all(),
+            ),
+            pk=self.object.pk,
+            project_id=self.kwargs["project_pk"],
+        )
+
+        return super().form_valid(form)
 
     def get_success_url(self):
 
