@@ -1,157 +1,257 @@
-from django.core.exceptions import PermissionDenied
-from django.views.generic import ListView, CreateView, UpdateView, DeleteView
-from .models import Assignment
-from projects.models import Project
-from roles.models import Role
-from .forms import AssignmentForm
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import IntegrityError, transaction
 from django.urls import reverse_lazy
 
+from django.views.generic import (
+    ListView,
+    CreateView,
+    UpdateView,
+    DeleteView,
+)
 
-class AssignmentList(LoginRequiredMixin, ListView):
+from core.mixins import (
+    ManagerRequiredMixin,
+    AssignmentAccessMixin,
+    AssignmentManagementMixin,
+)
+
+from core.permissions import (
+    get_accessible_assignments,
+    get_manageable_assignments,
+    get_manageable_projects,
+)
+
+from projects.models import Project
+from tasks.models import Task
+
+from .models import Assignment
+from .forms import AssignmentForm
+
+
+# ==========================================================
+# ASSIGNMENT LIST
+# ==========================================================
+
+
+class AssignmentList(AssignmentAccessMixin, ListView):
+
     model = Assignment
     template_name = "assignments/assignment_list.html"
     context_object_name = "assignments"
 
+    def get_filters(self):
+        """Returns valid assignment filters."""
+
+        filters = {}
+
+        for field in ("user", "project", "role"):
+
+            value = self.request.GET.get(field)
+
+            if value:
+                try:
+                    value = int(value)
+
+                    if 0 < value <= 9223372036854775807:
+                        filters[f"{field}_id"] = value
+
+                except (ValueError, TypeError):
+                    continue
+
+        return filters
+
     def get_queryset(self):
-        user = self.request.user
 
-        my_projects = Assignment.objects.filter(
-            user=user
-        ).values_list("project", flat=True)
+        queryset = super().get_queryset().select_related(
+            "user",
+            "role",
+            "project",
+        )
 
-        queryset = Assignment.objects.filter(
-            project__in=my_projects
-        ).select_related("user", "role", "project")
-
-        # 🔎 FILTROS
-        user_filter = self.request.GET.get("user")
-        project_filter = self.request.GET.get("project")
-        role_filter = self.request.GET.get("role")
-
-        if user_filter:
-            queryset = queryset.filter(user_id=user_filter)
-
-        if project_filter:
-            queryset = queryset.filter(project_id=project_filter)
-
-        if role_filter:
-            queryset = queryset.filter(role_id=role_filter)
-
-        return queryset
+        return queryset.filter(
+            **self.get_filters()
+        ).order_by(
+            "project__name",
+            "user__username",
+        )
 
     def get_context_data(self, **kwargs):
+
         context = super().get_context_data(**kwargs)
 
         user = self.request.user
 
-        my_projects = Assignment.objects.filter(
-            user=user
-        ).values_list("project", flat=True)
+        # Accessible assignments without GET filters
+        base_qs = get_accessible_assignments(
+            user=user,
+            queryset=Assignment.objects.all(),
+        )
 
-        base_qs = Assignment.objects.filter(
-            project__in=my_projects
-        ).select_related("user", "role", "project")
-
-        # 👇 DATOS PARA FILTROS (sin duplicados)
+        # Available users
         context["users"] = (
-            base_qs.values("user__id", "user__username")
+            base_qs.values(
+                "user__id",
+                "user__username",
+            )
             .distinct()
             .order_by("user__username")
         )
 
+        # Available projects
         context["projects"] = (
-            base_qs.values("project__id", "project__name")
+            base_qs.values(
+                "project__id",
+                "project__name",
+            )
             .distinct()
             .order_by("project__name")
         )
 
+        # Available roles
         context["roles"] = (
-            base_qs.values("role__id", "role__name")
+            base_qs.values(
+                "role__id",
+                "role__name",
+            )
             .distinct()
             .order_by("role__name")
+        )
+
+        # Selected filters
+        filters = self.get_filters()
+
+        context["user_filter"] = filters.get("user_id", "")
+        context["project_filter"] = filters.get("project_id", "")
+        context["role_filter"] = filters.get("role_id", "")
+
+        # Assignment creation permission
+        context["can_create_assignment"] = get_manageable_projects(
+            user=user,
+            queryset=Project.objects.all(),
+        ).exists()
+
+        # Assignments that can be edited or deleted
+        context["manageable_assignment_ids"] = set(
+            get_manageable_assignments(
+                user=user,
+                queryset=self.object_list,
+            ).values_list("pk", flat=True)
         )
 
         return context
 
 
-class AssignmentCreate(LoginRequiredMixin, CreateView):
+# ==========================================================
+# ASSIGNMENT CREATE
+# ==========================================================
+
+
+class AssignmentCreate(ManagerRequiredMixin, CreateView):
+
     model = Assignment
     form_class = AssignmentForm
     template_name = "assignments/assignment_form.html"
     success_url = reverse_lazy("assignments:list")
 
     def get_form_kwargs(self):
+
         kwargs = super().get_form_kwargs()
-        kwargs["user"] = self.request.user  # para filtrar proyectos en el form
+
+        kwargs["user"] = self.request.user
+
         return kwargs
 
     def form_valid(self, form):
-        # Seguridad extra: validar que el proyecto elegido está en los proyectos del manager
-        manager_role = Role.objects.get(code="MANAGER")
-        project = form.cleaned_data["project"]
-        if not Assignment.objects.filter(
-            user=self.request.user,
-            project=project,
-            role=manager_role
-        ).exists():
-            raise PermissionDenied("No eres manager de este proyecto")
 
-        return super().form_valid(form)
+        try:
+
+            with transaction.atomic():
+                return super().form_valid(form)
+
+        except IntegrityError:
+
+            duplicate_exists = Assignment.objects.filter(
+                user=form.cleaned_data["user"],
+                project=form.cleaned_data["project"],
+            ).exists()
+
+            if duplicate_exists:
+
+                form.add_error(
+                    "user",
+                    "This user is already assigned to this project.",
+                )
+
+                return self.form_invalid(form)
+
+            raise
 
 
-class AssignmentUpdate(LoginRequiredMixin, UpdateView):
+# ==========================================================
+# ASSIGNMENT UPDATE
+# ==========================================================
+
+
+class AssignmentUpdate(AssignmentManagementMixin, UpdateView):
+
     model = Assignment
     form_class = AssignmentForm
     template_name = "assignments/assignment_form.html"
     success_url = reverse_lazy("assignments:list")
 
     def get_form_kwargs(self):
+
         kwargs = super().get_form_kwargs()
-        kwargs["user"] = self.request.user  # Para filtrar proyectos y usuarios
+
+        kwargs["user"] = self.request.user
+
         return kwargs
 
-    def dispatch(self, request, *args, **kwargs):
-        # Obtenemos el assignment que se quiere editar
-        assignment = self.get_object()
 
-        # Obtenemos rol manager
-        manager_role = Role.objects.get(code="MANAGER")
-
-        # Verificamos si el usuario que intenta editar es manager del proyecto
-        if not Assignment.objects.filter(
-            user=request.user,
-            project=assignment.project,
-            role=manager_role
-        ).exists():
-            raise PermissionDenied("Solo el manager del proyecto puede editar este assignment.")
-
-        return super().dispatch(request, *args, **kwargs)
-    
-    def form_valid(self, form):
-        # Aseguramos que el assignment siga asociado al mismo proyecto
-        form.instance.project = self.object.project
-        return super().form_valid(form)
+# ==========================================================
+# ASSIGNMENT DELETE
+# ==========================================================
 
 
-class AssignmentDelete(LoginRequiredMixin, DeleteView):
+class AssignmentDelete(AssignmentManagementMixin, DeleteView):
+
     model = Assignment
     template_name = "assignments/assignment_delete.html"
     success_url = reverse_lazy("assignments:list")
 
-    def dispatch(self, request, *args, **kwargs):
-        # Obtenemos el assignment que se quiere eliminar
-        assignment = self.get_object()
+    # Prevent deletion through the HTTP DELETE method
+    http_method_names = ["get", "post", "head", "options"]
 
-        # Obtenemos el rol manager
-        manager_role = Role.objects.get(code="MANAGER")
+    def get_assigned_tasks(self):
+        """Returns tasks assigned to this member in the project."""
 
-        # Comprobamos si el usuario que intenta eliminar es manager del proyecto
-        if not Assignment.objects.filter(
-            project=assignment.project,
-            user=request.user,
-            role=manager_role
-        ).exists():
-            raise PermissionDenied("Solo el manager del proyecto puede eliminar este assignment.")
+        return Task.objects.filter(
+            project_id=self.object.project_id,
+            assigned_to_id=self.object.user_id,
+        )
 
-        return super().dispatch(request, *args, **kwargs)
+    def get_context_data(self, **kwargs):
+
+        context = super().get_context_data(**kwargs)
+
+        assigned_tasks_count = self.get_assigned_tasks().count()
+
+        context["assigned_tasks_count"] = assigned_tasks_count
+        context["can_delete_assignment"] = assigned_tasks_count == 0
+
+        return context
+
+    @transaction.atomic
+    def form_valid(self, form):
+
+        if self.get_assigned_tasks().exists():
+
+            form.add_error(
+                None,
+                "This assignment cannot be deleted because the "
+                "member still has tasks assigned in this project. "
+                "Reassign or unassign those tasks first.",
+            )
+
+            return self.form_invalid(form)
+
+        return super().form_valid(form)

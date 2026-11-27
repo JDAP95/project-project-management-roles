@@ -9,10 +9,10 @@ from .models import User
 from .forms import LoginForm, RegisterForm, MemberCreationForm, MemberUpdateForm, MemberPasswordForm
 from tasks.models import Task
 from projects.models import Project
-from django.db.models import Sum
-from django.db.models import Q
+from django.db.models import Sum, Q, Count
 from core.mixins import ManagerRequiredMixin, MemberManagementMixin
 from .forms import MemberCreationForm
+from core.permissions import get_accessible_projects, get_accessible_tasks, get_manageable_tasks, get_updatable_tasks
 
 
 class UserLogin(LoginView):
@@ -101,26 +101,104 @@ class UserDashboard(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+
         user = self.request.user
 
-        tasks = Task.objects.filter(assigned_to=user).distinct()
-        projects = Project.objects.filter(
-            Q(assignments__user=user) | Q(created_by=user)
-        ).distinct()
+        # Accessible projects
+        projects = get_accessible_projects(
+            user=user,
+            queryset=Project.objects.all(),
+        )
 
-        # KPIs
-        context["total_tasks"] = tasks.count()
-        context["completed_tasks"] = tasks.filter(status="done").count()
-        context["in_progress_tasks"] = tasks.filter(status="in_progress").count()
+        # Personal tasks within accessible projects
+        tasks = get_accessible_tasks(
+            user=user,
+            queryset=Task.objects.filter(assigned_to=user),
+        )
 
+        # Task KPIs
+        task_stats = tasks.aggregate(
+            total_tasks=Count("pk"),
+
+            completed_tasks=Count(
+                "pk",
+                filter=Q(status=Task.Status.DONE),
+            ),
+
+            in_progress_tasks=Count(
+                "pk",
+                filter=Q(status=Task.Status.IN_PROGRESS),
+            ),
+
+            pending_tasks=Count(
+                "pk",
+                filter=Q(status=Task.Status.TODO),
+            ),
+
+            blocked_tasks=Count(
+                "pk",
+                filter=Q(status=Task.Status.BLOCKED),
+            ),
+
+            total_hours=Sum(
+                "actual_hours",
+                default=0,
+            ),
+        )
+
+        context.update(task_stats)
+
+        # Project KPIs
         context["total_projects"] = projects.count()
 
-        context["total_hours"] = tasks.aggregate(
-            total=Sum("actual_hours")
-        )["total"] or 0
+        # Personal completion rate
+        context["completion_rate"] = (
+            round(
+                task_stats["completed_tasks"]
+                / task_stats["total_tasks"] * 100,
+                2,
+            )
+            if task_stats["total_tasks"]
+            else 0
+        )
 
-        # listas
-        context["tasks"] = tasks.select_related("project")[:5]
-        context["projects"] = projects[:5]
+        # Recent personal tasks
+        context["tasks"] = list(
+            tasks.select_related(
+                "project",
+                "assigned_to",
+                "created_by",
+            ).order_by(
+                "-updated_at",
+                "-pk",
+            )[:5]
+        )
+
+        # Recent accessible projects
+        context["projects"] = projects.select_related(
+            "created_by",
+        ).order_by(
+            "-updated_at",
+            "-pk",
+        )[:5]
+
+        # Permissions for displayed tasks
+        displayed_tasks = Task.objects.filter(
+            pk__in=[task.pk for task in context["tasks"]]
+        )
+
+        context["manageable_task_ids"] = set(
+            get_manageable_tasks(
+                user=user,
+                queryset=displayed_tasks,
+            ).values_list("pk", flat=True)
+        )
+
+        context["updatable_task_ids"] = set(
+            get_updatable_tasks(
+                user=user,
+                queryset=displayed_tasks,
+            ).values_list("pk", flat=True)
+        )
 
         return context

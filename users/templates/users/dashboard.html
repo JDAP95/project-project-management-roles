@@ -1,73 +1,548 @@
 {% extends "base/_layout.html" %}
+{% load l10n %}
 
 {% block content %}
-<div class="max-w-6xl mx-auto px-6 py-10">
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
 
     <!-- HEADER -->
-    <div class="mb-8">
-        <h1 class="text-2xl font-bold text-gray-800">My Dashboard</h1>
-        <p class="text-gray-400 text-sm">Overview of your activity</p>
+    <div>
+
+        <h1 class="text-3xl font-bold text-gray-800">
+            My Dashboard
+        </h1>
+
+        <p class="mt-2 text-sm text-gray-500">
+            Overview of your personal activity and accessible projects.
+        </p>
+
     </div>
 
     <!-- KPIs -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-10">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
 
-        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg">
-            <p class="text-gray-600 text-sm">Tasks</p>
-            <p class="text-2xl font-bold text-gray-400">{{ total_tasks }}</p>
+        <!-- TOTAL TASKS -->
+        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg transition">
+
+            <p class="text-gray-600 text-sm">
+                Total Tasks
+            </p>
+
+            <p class="mt-2 text-3xl font-bold text-gray-700">
+                {{ total_tasks }}
+            </p>
+
         </div>
 
-        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg">
-            <p class="text-gray-600 text-sm">Completed</p>
-            <p class="text-2xl font-bold text-green-400">{{ completed_tasks }}</p>
+        <!-- COMPLETED TASKS -->
+        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg transition">
+
+            <p class="text-gray-600 text-sm">
+                Completed Tasks
+            </p>
+
+            <p class="mt-2 text-3xl font-bold text-green-600">
+                {{ completed_tasks }}
+            </p>
+
         </div>
 
-        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg">
-            <p class="text-gray-600 text-sm">In Progress</p>
-            <p class="text-2xl font-bold text-yellow-400">{{ in_progress_tasks }}</p>
+        <!-- IN PROGRESS TASKS -->
+        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg transition">
+
+            <p class="text-gray-600 text-sm">
+                In Progress
+            </p>
+
+            <p class="mt-2 text-3xl font-bold text-blue-600">
+                {{ in_progress_tasks }}
+            </p>
+
         </div>
 
-        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg">
-            <p class="text-gray-600 text-sm">Hours</p>
-            <p class="text-2xl font-bold text-blue-400">{{ total_hours }}</p>
+        <!-- PENDING TASKS -->
+        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg transition">
+
+            <p class="text-gray-600 text-sm">
+                Pending Tasks
+            </p>
+
+            <p class="mt-2 text-3xl font-bold text-gray-500">
+                {{ pending_tasks }}
+            </p>
+
+        </div>
+
+        <!-- BLOCKED TASKS -->
+        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg transition">
+
+            <p class="text-gray-600 text-sm">
+                Blocked Tasks
+            </p>
+
+            <p class="mt-2 text-3xl font-bold text-red-600">
+                {{ blocked_tasks }}
+            </p>
+
+        </div>
+
+        <!-- TOTAL PROJECTS -->
+        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg transition">
+
+            <p class="text-gray-600 text-sm">
+                Accessible Projects
+            </p>
+
+            <p class="mt-2 text-3xl font-bold text-[#5e4d35]">
+                {{ total_projects }}
+            </p>
+
+        </div>
+
+        <!-- TOTAL HOURS -->
+        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg transition">
+
+            <p class="text-gray-600 text-sm">
+                Total Hours Worked
+            </p>
+
+            <p class="mt-2 text-3xl font-bold text-indigo-600">
+                {{ total_hours|floatformat:"-2" }} h
+            </p>
+
+        </div>
+
+        <!-- COMPLETION RATE -->
+        <div class="bg-white p-5 rounded-xl shadow hover:shadow-lg transition">
+
+            <p class="text-gray-600 text-sm">
+                Completion Rate
+            </p>
+
+            <p class="mt-2 text-3xl font-bold text-green-600">
+                {{ completion_rate|floatformat:"-2" }}%
+            </p>
+
         </div>
 
     </div>
 
-    <!-- GRID -->
-    <div class="grid md:grid-cols-2 gap-8">
+    <!-- PERSONAL PROGRESS -->
+    <div class="bg-white p-6 rounded-xl shadow">
 
-        <!-- TASKS -->
-        <div class="bg-white p-6 rounded-xl hover:shadow-xl">
-            <h2 class="text-gray-700 font-semibold mb-4">My Tasks</h2>
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
 
-            {% for task in tasks %}
-                <div class="mb-3 p-3 rounded-lg bg-gray-800 flex justify-between items-center">
-                    <div>
-                        <p class="text-sm text-white">{{ task.title }}</p>
-                        <p class="text-xs text-gray-400">{{ task.project.name }}</p>
-                    </div>
-                    <span class="text-xs text-gray-400">{{ task.status }}</span>
-                </div>
-            {% empty %}
-                <p class="text-gray-500 text-sm">No tasks</p>
-            {% endfor %}
+            <h2 class="text-lg font-semibold text-gray-800">
+                Personal Task Progress
+            </h2>
+
+            <span class="text-sm font-medium text-gray-600">
+                {{ completed_tasks }} of {{ total_tasks }} completed
+            </span>
+
         </div>
 
-        <!-- PROJECTS -->
-        <div class="bg-white p-6 rounded-xl hover:shadow-xl">
-            <h2 class="text-gray-700 font-semibold mb-4">My Projects</h2>
+        <div class="w-full h-4 bg-gray-200 rounded-full overflow-hidden"
+             role="progressbar"
+             aria-label="Personal task completion"
+             aria-valuenow="{{ completion_rate|unlocalize }}"
+             aria-valuemin="0"
+             aria-valuemax="100">
 
-            {% for project in projects %}
-                <div class="mb-3 p-3 rounded-lg bg-gray-200">
-                    <p class="text-sm text-gray-700">{{ project.name }}</p>
-                </div>
-            {% empty %}
-                <p class="text-gray-500 text-sm">No projects</p>
-            {% endfor %}
+            <div class="h-full bg-green-500 rounded-full transition-all duration-500"
+                 style="width: {{ completion_rate|unlocalize }}%;">
+
+            </div>
+
+        </div>
+
+        <p class="mt-3 text-sm text-gray-500">
+
+            {% if total_tasks %}
+
+                You have completed
+                {{ completion_rate|floatformat:"-2" }}%
+                of your assigned tasks.
+
+            {% else %}
+
+                You do not have any assigned tasks yet.
+
+            {% endif %}
+
+        </p>
+
+    </div>
+
+    <!-- MAIN GRID -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+        <!-- MY TASKS -->
+        <div class="bg-white p-6 rounded-xl shadow hover:shadow-lg transition">
+
+            <div class="flex flex-wrap justify-between items-center gap-3 mb-5">
+
+                <h2 class="text-xl font-semibold text-gray-800">
+                    My Recent Tasks
+                </h2>
+
+                <a href="{% url 'tasks:list' %}"
+                   class="text-sm font-medium text-[#5e4d35] hover:underline">
+
+                    View All Tasks
+
+                </a>
+
+            </div>
+
+            <div class="space-y-4">
+
+                {% for task in tasks %}
+
+                    <div class="border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition">
+
+                        <!-- TASK HEADER -->
+                        <div class="flex flex-wrap justify-between items-start gap-3">
+
+                            <div class="min-w-0">
+
+                                <a href="{% url 'tasks:detail' task.pk %}"
+                                   class="font-semibold text-gray-800 hover:text-[#5e4d35] hover:underline break-words">
+
+                                    {{ task.title }}
+
+                                </a>
+
+                                <p class="mt-1 text-xs text-gray-500">
+
+                                    Project:
+
+                                    <a href="{% url 'projects:detail' task.project_id %}"
+                                       class="hover:underline">
+
+                                        {{ task.project.name }}
+
+                                    </a>
+
+                                </p>
+
+                            </div>
+
+                            <!-- STATUS -->
+                            <span class="px-2 py-1 rounded-full text-xs
+                                {% if task.status == 'done' %}
+                                    bg-green-100 text-green-700
+                                {% elif task.status == 'in_progress' %}
+                                    bg-blue-100 text-blue-700
+                                {% elif task.status == 'blocked' %}
+                                    bg-red-100 text-red-700
+                                {% else %}
+                                    bg-gray-100 text-gray-700
+                                {% endif %}">
+
+                                {{ task.get_status_display }}
+
+                            </span>
+
+                        </div>
+
+                        <!-- TASK INFORMATION -->
+                        <div class="grid grid-cols-2 gap-3 mt-4 text-sm">
+
+                            <!-- PRIORITY -->
+                            <div>
+
+                                <p class="text-xs text-gray-500 mb-1">
+                                    Priority
+                                </p>
+
+                                <span class="px-2 py-1 rounded-full text-xs
+                                    {% if task.priority == 'high' %}
+                                        bg-red-100 text-red-700
+                                    {% elif task.priority == 'medium' %}
+                                        bg-yellow-100 text-yellow-700
+                                    {% else %}
+                                        bg-green-100 text-green-700
+                                    {% endif %}">
+
+                                    {{ task.get_priority_display }}
+
+                                </span>
+
+                            </div>
+
+                            <!-- DUE DATE -->
+                            <div>
+
+                                <p class="text-xs text-gray-500">
+                                    Due Date
+                                </p>
+
+                                <p class="text-gray-700">
+                                    {{ task.due_date|date:"d M Y"|default:"—" }}
+                                </p>
+
+                            </div>
+
+                            <!-- ESTIMATED HOURS -->
+                            <div>
+
+                                <p class="text-xs text-gray-500">
+                                    Estimated Hours
+                                </p>
+
+                                <p class="text-gray-700">
+                                    {{ task.estimated_hours|floatformat:"-2" }} h
+                                </p>
+
+                            </div>
+
+                            <!-- ACTUAL HOURS -->
+                            <div>
+
+                                <p class="text-xs text-gray-500">
+                                    Actual Hours
+                                </p>
+
+                                <p class="text-gray-700">
+
+                                    {% if task.actual_hours is not None %}
+
+                                        {{ task.actual_hours|floatformat:"-2" }} h
+
+                                    {% else %}
+
+                                        —
+
+                                    {% endif %}
+
+                                </p>
+
+                            </div>
+
+                        </div>
+
+                        <!-- TASK ACTIONS -->
+                        <div class="flex flex-wrap items-center gap-4 mt-4 pt-3 border-t border-gray-200">
+
+                            <a href="{% url 'tasks:detail' task.pk %}"
+                               class="text-sm text-blue-600 hover:underline">
+
+                                View
+
+                            </a>
+
+                            {% if task.pk in manageable_task_ids %}
+
+                                <a href="{% url 'projects:task_update' task.project_id task.pk %}"
+                                   class="text-sm text-yellow-600 hover:underline">
+
+                                    Edit
+
+                                </a>
+
+                                <a href="{% url 'projects:task_delete' task.project_id task.pk %}"
+                                   class="text-sm text-red-600 hover:underline">
+
+                                    Delete
+
+                                </a>
+
+                            {% elif task.pk in updatable_task_ids %}
+
+                                <a href="{% url 'projects:task_progress' task.project_id task.pk %}"
+                                   class="text-sm text-green-600 hover:underline">
+
+                                    Update Progress
+
+                                </a>
+
+                            {% endif %}
+
+                        </div>
+
+                    </div>
+
+                {% empty %}
+
+                    <div class="bg-gray-50 border border-gray-200 rounded-lg p-6 text-center">
+
+                        <p class="text-sm text-gray-500">
+                            You do not have any assigned tasks.
+                        </p>
+
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+        </div>
+
+        <!-- MY PROJECTS -->
+        <div class="bg-white p-6 rounded-xl shadow hover:shadow-lg transition">
+
+            <div class="flex flex-wrap justify-between items-center gap-3 mb-5">
+
+                <h2 class="text-xl font-semibold text-gray-800">
+                    My Recent Projects
+                </h2>
+
+                <a href="{% url 'projects:list' %}"
+                   class="text-sm font-medium text-[#5e4d35] hover:underline">
+
+                    View All Projects
+
+                </a>
+
+            </div>
+
+            <div class="space-y-4">
+
+                {% for project in projects %}
+
+                    <div class="border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition">
+
+                        <!-- PROJECT HEADER -->
+                        <div class="flex flex-wrap justify-between items-start gap-3">
+
+                            <div class="min-w-0">
+
+                                <a href="{% url 'projects:detail' project.pk %}"
+                                   class="font-semibold text-gray-800 hover:text-[#5e4d35] hover:underline break-words">
+
+                                    {{ project.name }}
+
+                                </a>
+
+                                <p class="mt-1 text-xs text-gray-500">
+
+                                    Created by:
+                                    {{ project.created_by.username }}
+
+                                </p>
+
+                            </div>
+
+                            <!-- PROJECT STATUS -->
+                            <span class="px-2 py-1 rounded-full text-xs
+                                {% if project.status == 'active' %}
+                                    bg-green-100 text-green-700
+                                {% elif project.status == 'completed' %}
+                                    bg-blue-100 text-blue-700
+                                {% elif project.status == 'on_hold' %}
+                                    bg-yellow-100 text-yellow-700
+                                {% else %}
+                                    bg-gray-100 text-gray-700
+                                {% endif %}">
+
+                                {{ project.get_status_display }}
+
+                            </span>
+
+                        </div>
+
+                        <!-- PROJECT DESCRIPTION -->
+                        <p class="mt-3 text-sm text-gray-500 break-words">
+
+                            {{ project.description|default:"No description provided."|truncatewords:20 }}
+
+                        </p>
+
+                        <!-- PROJECT DATES -->
+                        <div class="grid grid-cols-2 gap-3 mt-4">
+
+                            <div>
+
+                                <p class="text-xs text-gray-500">
+                                    Start Date
+                                </p>
+
+                                <p class="text-sm text-gray-700">
+                                    {{ project.start_date|date:"d M Y" }}
+                                </p>
+
+                            </div>
+
+                            <div>
+
+                                <p class="text-xs text-gray-500">
+                                    End Date
+                                </p>
+
+                                <p class="text-sm text-gray-700">
+                                    {{ project.end_date|date:"d M Y"|default:"—" }}
+                                </p>
+
+                            </div>
+
+                        </div>
+
+                        <!-- PROJECT PROGRESS -->
+                        <div class="mt-4">
+
+                            <div class="flex justify-between items-center mb-2">
+
+                                <p class="text-xs text-gray-500">
+                                    Project Progress
+                                </p>
+
+                                <span class="text-xs font-medium text-gray-700">
+                                    {{ project.progress }}%
+                                </span>
+
+                            </div>
+
+                            <div class="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+
+                                <div class="h-full bg-[#dcb883] rounded-full"
+                                     style="width: clamp(0%, {{ project.progress|unlocalize }}%, 100%);">
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                        <!-- PROJECT ACTIONS -->
+                        <div class="flex flex-wrap items-center gap-4 mt-4 pt-3 border-t border-gray-200">
+
+                            <a href="{% url 'projects:detail' project.pk %}"
+                               class="text-sm text-blue-600 hover:underline">
+
+                                View Project
+
+                            </a>
+
+                            <a href="{% url 'projects:dashboard' project.pk %}"
+                               class="text-sm text-[#5e4d35] hover:underline">
+
+                                Dashboard
+
+                            </a>
+
+                        </div>
+
+                    </div>
+
+                {% empty %}
+
+                    <div class="bg-gray-50 border border-gray-200 rounded-lg p-6 text-center">
+
+                        <p class="text-sm text-gray-500">
+                            You do not have any accessible projects.
+                        </p>
+
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
         </div>
 
     </div>
 
 </div>
-{% endblock %}
+
+{% endblock content %}

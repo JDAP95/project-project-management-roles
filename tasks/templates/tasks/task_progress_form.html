@@ -1,0 +1,281 @@
+{% extends "base/_layout.html" %}
+{% load widget_tweaks %}
+
+{% block content %}
+
+<div class="min-h-screen flex justify-center items-center bg-gray-100 px-4 sm:px-6 my-4">
+
+    <div class="bg-white shadow-lg rounded-lg p-6 sm:p-8 w-full max-w-2xl">
+
+        <!-- HEADER -->
+        <div class="mb-6 text-center">
+
+            <h1 class="text-2xl font-bold text-gray-800">
+                Update Task Progress
+            </h1>
+
+            <p class="mt-2 text-sm text-gray-500">
+                Update the status and actual hours of this task.
+            </p>
+
+            <p class="mt-1 text-sm font-medium text-[#536b8f]">
+                Project: {{ project.name }}
+            </p>
+
+        </div>
+
+        <!-- TASK INFORMATION -->
+        <div class="bg-gray-50 border border-gray-200 rounded-lg p-5 mb-6 space-y-4">
+
+            <h2 class="text-lg font-semibold text-gray-800">
+                {{ object.title }}
+            </h2>
+
+            <!-- DESCRIPTION -->
+            <div>
+
+                <p class="text-xs font-medium text-gray-500 uppercase mb-1">
+                    Description
+                </p>
+
+                <p class="text-sm text-gray-600 whitespace-pre-wrap wrap-break-words">{{ object.description|default:"No description provided." }}</p>
+
+            </div>
+
+            <!-- TASK DETAILS -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+                <!-- PRIORITY -->
+                <div>
+
+                    <p class="text-xs text-gray-500 mb-1">
+                        Priority
+                    </p>
+
+                    {% if object.priority == "high" %}
+
+                        <span class="px-2 py-1 rounded-full text-xs bg-red-100 text-red-700">
+                            {{ object.get_priority_display }}
+                        </span>
+
+                    {% elif object.priority == "medium" %}
+
+                        <span class="px-2 py-1 rounded-full text-xs bg-yellow-100 text-yellow-700">
+                            {{ object.get_priority_display }}
+                        </span>
+
+                    {% else %}
+
+                        <span class="px-2 py-1 rounded-full text-xs bg-green-100 text-green-700">
+                            {{ object.get_priority_display }}
+                        </span>
+
+                    {% endif %}
+
+                </div>
+
+                <!-- ESTIMATED HOURS -->
+                <div>
+
+                    <p class="text-xs text-gray-500 mb-1">
+                        Estimated Hours
+                    </p>
+
+                    <p class="text-sm font-medium text-gray-700">
+                        {{ object.estimated_hours|floatformat:"-2" }} h
+                    </p>
+
+                </div>
+
+                <!-- DUE DATE -->
+                <div>
+
+                    <p class="text-xs text-gray-500 mb-1">
+                        Due Date
+                    </p>
+
+                    <p class="text-sm font-medium text-gray-700">
+                        {{ object.due_date|date:"d M Y"|default:"—" }}
+                    </p>
+
+                </div>
+
+                <!-- ASSIGNED TO -->
+                <div>
+
+                    <p class="text-xs text-gray-500 mb-1">
+                        Assigned To
+                    </p>
+
+                    <p class="text-sm font-medium text-gray-700">
+
+                        {{ object.assigned_to.username|default:"Unassigned" }}
+
+                        {% if object.assigned_to_id == user.id %}
+
+                            <span class="ml-1 px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-700">
+                                You
+                            </span>
+
+                        {% endif %}
+
+                    </p>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- PROGRESS FORM -->
+        <form method="post" class="space-y-6">
+
+            {% csrf_token %}
+
+            <!-- NON FIELD ERRORS -->
+            {% if form.non_field_errors %}
+
+                <div role="alert"
+                     class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg">
+
+                    {% for error in form.non_field_errors %}
+
+                        <p class="text-sm">{{ error }}</p>
+
+                    {% endfor %}
+
+                </div>
+
+            {% endif %}
+
+            <!-- EDITABLE FIELDS -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+
+                {% for field in form %}
+
+                    <div class="flex flex-col gap-1">
+
+                        <label for="{{ field.id_for_label }}"
+                               class="font-medium text-[#5e4d35]">
+
+                            {{ field.label }}
+
+                            {% if field.field.required %}
+
+                                <span class="text-red-500">*</span>
+
+                            {% endif %}
+
+                        </label>
+
+                        {% if field.errors %}
+
+                            {{ field|add_class:"w-full border border-red-500 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-red-300" }}
+
+                        {% else %}
+
+                            {{ field|add_class:"w-full border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
+
+                        {% endif %}
+
+                        {% if field.help_text %}
+
+                            <p class="text-xs text-gray-500">
+                                {{ field.help_text }}
+                            </p>
+
+                        {% endif %}
+
+                        {% for error in field.errors %}
+
+                            <p class="text-sm text-red-600">
+                                {{ error }}
+                            </p>
+
+                        {% endfor %}
+
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+            <!-- AUTOMATIC DATES -->
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+
+                <h2 class="text-sm font-semibold text-blue-800 mb-3">
+                    Automatic Task Dates
+                </h2>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
+
+                    <div>
+
+                        <p class="text-xs text-blue-600">
+                            Started At
+                        </p>
+
+                        <p class="text-sm font-medium text-blue-800">
+                            {{ object.started_at|date:"d M Y, H:i"|default:"—" }}
+                        </p>
+
+                    </div>
+
+                    <div>
+
+                        <p class="text-xs text-blue-600">
+                            Completed At
+                        </p>
+
+                        <p class="text-sm font-medium text-blue-800">
+                            {{ object.completed_at|date:"d M Y, H:i"|default:"—" }}
+                        </p>
+
+                    </div>
+
+                </div>
+
+                <p class="text-xs text-blue-700">
+                    These dates are automatically updated when
+                    the task status changes.
+                </p>
+
+            </div>
+
+            <!-- PERMISSION INFORMATION -->
+            <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
+
+                <p class="text-sm text-gray-600">
+                    This form only allows you to update the task
+                    status and actual hours. Other task information
+                    is managed separately by authorized project managers.
+                </p>
+
+            </div>
+
+            <!-- FORM ACTIONS -->
+            <div class="flex flex-wrap justify-end gap-4 pt-4 border-t border-gray-200">
+
+                <a href="{% url 'projects:detail' project.pk %}"
+                   class="py-2 px-4 border border-gray-300 rounded text-gray-700 hover:bg-gray-100 transition">
+
+                    Cancel
+
+                </a>
+
+                <button type="submit"
+                        class="py-2 px-4 bg-[#dcb883] text-[#47474b] rounded hover:bg-[#5e4d35] hover:text-[#b4b4b6] hover:cursor-pointer transition">
+
+                    Save Progress
+
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</div>
+
+{% endblock content %}

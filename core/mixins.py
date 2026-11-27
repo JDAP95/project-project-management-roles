@@ -1,13 +1,34 @@
-from django.contrib.auth.mixins import UserPassesTestMixin, LoginRequiredMixin
-from .permissions import get_accessible_projects, get_manageable_projects
+from django.contrib.auth.mixins import (
+    UserPassesTestMixin,
+    LoginRequiredMixin,
+)
 
 from users.models import User
-from assignments.models import Assignment
+from projects.models import Project
+
+from .permissions import (
+    get_accessible_projects,
+    get_manageable_projects,
+    get_accessible_assignments,
+    get_manageable_assignments,
+    get_accessible_tasks,
+    get_manageable_tasks,
+    get_updatable_tasks,
+)
+
+
+# ==========================================================
+# ACCOUNT PERMISSIONS
+# ==========================================================
+
 
 class SuperuserRequiredMixin(UserPassesTestMixin):
+    """Restricts access to superusers."""
+
     def test_func(self) -> bool:
         user = self.request.user
-        return user.is_autenticated and user.is_superuser
+
+        return user.is_authenticated and user.is_superuser
 
 
 class ManagerRequiredMixin(UserPassesTestMixin):
@@ -22,29 +43,9 @@ class ManagerRequiredMixin(UserPassesTestMixin):
         )
 
 
-class ProjectManagerRequiredMixin(UserPassesTestMixin):
-    """Restricts access to project managers and superusers."""
-
-    def get_project(self):
-        raise NotImplementedError(
-            "Subclasses must implement get_project()."
-        )
-
-    def test_func(self) -> bool:
-        user = self.request.user
-
-        if not user.is_authenticated:
-            return False
-
-        if user.is_superuser:
-            return True
-
-        return Assignment.objects.filter(
-            user=user,
-            project=self.get_project(),
-            role__code="MANAGER",
-            role__is_active=True,
-        ).exists()
+# ==========================================================
+# MEMBER PERMISSIONS
+# ==========================================================
 
 
 class MemberManagementMixin(ManagerRequiredMixin):
@@ -65,6 +66,32 @@ class MemberManagementMixin(ManagerRequiredMixin):
         return queryset
 
 
+# ==========================================================
+# PROJECT PERMISSIONS
+# ==========================================================
+
+
+class ProjectManagerRequiredMixin(ManagerRequiredMixin):
+    """Restricts access to authorized project managers."""
+
+    def get_project(self):
+        raise NotImplementedError(
+            "Subclasses must implement get_project()."
+        )
+
+    def test_func(self) -> bool:
+
+        if not super().test_func():
+            return False
+
+        project = self.get_project()
+
+        return get_manageable_projects(
+            user=self.request.user,
+            queryset=Project.objects.filter(pk=project.pk),
+        ).exists()
+
+
 class ProjectAccessMixin(LoginRequiredMixin):
     """Restricts project access according to account type and ownership."""
 
@@ -80,6 +107,66 @@ class ProjectManagementMixin(ManagerRequiredMixin):
 
     def get_queryset(self):
         return get_manageable_projects(
+            user=self.request.user,
+            queryset=super().get_queryset(),
+        )
+
+
+# ==========================================================
+# ASSIGNMENT PERMISSIONS
+# ==========================================================
+
+
+class AssignmentAccessMixin(LoginRequiredMixin):
+    """Restricts access to assignments in accessible projects."""
+
+    def get_queryset(self):
+        return get_accessible_assignments(
+            user=self.request.user,
+            queryset=super().get_queryset(),
+        )
+
+
+class AssignmentManagementMixin(ManagerRequiredMixin):
+    """Restricts assignment management to authorized managers."""
+
+    def get_queryset(self):
+        return get_manageable_assignments(
+            user=self.request.user,
+            queryset=super().get_queryset(),
+        )
+
+
+# ==========================================================
+# TASK PERMISSIONS
+# ==========================================================
+
+
+class TaskAccessMixin(LoginRequiredMixin):
+    """Restricts access to tasks in accessible projects."""
+
+    def get_queryset(self):
+        return get_accessible_tasks(
+            user=self.request.user,
+            queryset=super().get_queryset(),
+        )
+
+
+class TaskManagementMixin(ManagerRequiredMixin):
+    """Restricts full task management to authorized managers."""
+
+    def get_queryset(self):
+        return get_manageable_tasks(
+            user=self.request.user,
+            queryset=super().get_queryset(),
+        )
+
+
+class TaskProgressMixin(LoginRequiredMixin):
+    """Restricts task progress updates to authorized users."""
+
+    def get_queryset(self):
+        return get_updatable_tasks(
             user=self.request.user,
             queryset=super().get_queryset(),
         )

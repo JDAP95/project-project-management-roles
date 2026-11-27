@@ -8,9 +8,8 @@ from assignments.models import Assignment
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView, TemplateView
 from django.contrib.auth.mixins import LoginRequiredMixin
 from core.mixins import ManagerRequiredMixin, ProjectAccessMixin, ProjectManagementMixin
-from core.permissions import get_accessible_projects, get_manageable_projects
+from core.permissions import get_accessible_projects, get_manageable_projects, get_manageable_tasks, get_updatable_tasks
 from django.urls import reverse_lazy
-from django.utils.safestring import mark_safe
 from django.db.models import Avg
 from django.db import transaction
 from datetime import timedelta
@@ -31,18 +30,45 @@ class ProjectDetail(ProjectAccessMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
 
+        user = self.request.user
+        project = self.object
+
+        # Project members
         context["members"] = Assignment.objects.filter(
-            project=self.object
+            project=project
         ).select_related("user", "role")
 
-        context["tasks"] = Task.objects.filter(
-            project=self.object
-        ).select_related("assigned_to", "created_by")
+        # Project tasks
+        tasks = Task.objects.filter(
+            project=project
+        ).select_related(
+            "assigned_to",
+            "created_by",
+        )
 
+        context["tasks"] = tasks
+
+        # Project management permissions
         context["can_manage_project"] = get_manageable_projects(
-            user=self.request.user,
-            queryset=Project.objects.filter(pk=self.object.pk),
+            user=user,
+            queryset=Project.objects.filter(pk=project.pk),
         ).exists()
+
+        # Task management permissions
+        context["manageable_task_ids"] = set(
+            get_manageable_tasks(
+                user=user,
+                queryset=tasks,
+            ).values_list("pk", flat=True)
+        )
+
+        # Task progress permissions
+        context["updatable_task_ids"] = set(
+            get_updatable_tasks(
+                user=user,
+                queryset=tasks,
+            ).values_list("pk", flat=True)
+        )
 
         return context
 

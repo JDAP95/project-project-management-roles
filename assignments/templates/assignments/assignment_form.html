@@ -2,47 +2,155 @@
 {% load widget_tweaks %}
 
 {% block content %}
-    <div class="min-h-screen flex justify-center items-center bg-gray-100 px-4 sm:px-6 my-4">
-        <div class="bg-white shadow-lg rounded-lg p-8 w-full max-w-md lg:max-w-xl">
-            <h1 class="text-2xl font-bold mb-6 text-center text-gray-800">
+
+<div class="min-h-screen flex justify-center items-center bg-gray-100 px-4 sm:px-6 my-4">
+
+    <div class="bg-white shadow-lg rounded-lg p-8 w-full max-w-md lg:max-w-xl">
+
+        <!-- HEADER -->
+        <div class="mb-6 text-center">
+
+            <h1 class="text-2xl font-bold text-gray-800">
                 {% if object %}
                     Edit Assignment
                 {% else %}
                     Create Assignment
                 {% endif %}
             </h1>
-            <form method="post" class="space-y-4 flex flex-col gap-4">
-                {% csrf_token %}
-                {% if form.non_field_error %}
-                    <div class="bg-red-100 text-red-700 p-2 rounded">
-                        {{ form.non_field_errors }}
-                    </div>
+
+            <p class="mt-2 text-sm text-gray-500">
+                {% if object %}
+                    Update the role assigned to this project member.
+                {% else %}
+                    Assign a team member to a project.
                 {% endif %}
-                <div class="flex flex-col gap-4">
-                    <div class="flex flex-col">
-                        <label for="" class="mb-1 font-medium text-[#5e4d35]">User</label>
-                        {{ form.user|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
-                    </div>
-                    <div class="flex flex-col">
-                        <label for="" class="mb-1 font-medium text-[#5e4d35]">Role</label>
-                        {{ form.role|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
-                    </div>
-                    <div class="flex flex-col">
-                        <label for="" class="mb-1 font-medium text-[#5e4d35]">Project</label>
-                        {{ form.project|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
-                    </div>
-                </div>
-                <div class="flex justify-end gap-6">
-                    <a href="{% url "assignments:list" %}" class="py-2 px-4 border border-gray-300 rounded hover:bg-gray-100">Cancel</a>
-                    <button type="submit" class="py-2 px-4 bg-[#dcb883] text-[#47474b] rounded hover:bg-[#5e4d35] hover:text-[#b4b4b6] hover:cursor-pointer">
-                        {% if object %}
-                            Update
-                        {% else %}
-                            Create
-                        {% endif %}
-                    </button>
-                </div>
-            </form>
+            </p>
+
         </div>
+
+        <!-- FORM -->
+        <form method="post" class="flex flex-col gap-6">
+
+            {% csrf_token %}
+
+            <!-- NON FIELD ERRORS -->
+            {% if form.non_field_errors %}
+                <div role="alert"
+                     class="bg-red-100 border border-red-200 text-red-700 p-3 rounded-lg text-sm">
+
+                    {% for error in form.non_field_errors %}
+                        <p>{{ error }}</p>
+                    {% endfor %}
+
+                </div>
+            {% endif %}
+
+            <!-- FORM FIELDS -->
+            <div class="flex flex-col gap-4">
+
+                {% for field in form %}
+
+                    <div class="flex flex-col">
+
+                        <!-- LABEL -->
+                        <label for="{{ field.id_for_label }}"
+                               class="mb-1 font-medium text-[#5e4d35]">
+
+                            {{ field.label }}
+
+                            {% if field.field.required %}
+                                <span class="text-red-500">*</span>
+                            {% endif %}
+
+                        </label>
+
+                        <!-- FIELD -->
+                        {% if field.field.disabled %}
+
+                            {{ field|add_class:"border border-gray-200 rounded px-3 py-2 bg-gray-100 text-gray-500 cursor-not-allowed" }}
+
+                        {% elif field.errors %}
+
+                            {{ field|add_class:"border border-red-500 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-red-300" }}
+
+                        {% else %}
+
+                            {{ field|add_class:"border border-gray-300 rounded px-3 py-2 text-black focus:outline-none focus:ring-2 focus:ring-[#dcb883]" }}
+
+                        {% endif %}
+
+                        <!-- HELP TEXT -->
+                        {% if field.help_text %}
+                            <p class="mt-1 text-xs text-gray-500">
+                                {{ field.help_text }}
+                            </p>
+                        {% endif %}
+
+                        <!-- FIELD ERRORS -->
+                        {% if field.errors %}
+
+                            <div role="alert"
+                                 class="mt-1 text-sm text-red-600">
+
+                                {% for error in field.errors %}
+                                    <p>{{ error }}</p>
+                                {% endfor %}
+
+                            </div>
+
+                        {% endif %}
+
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+            <!-- UPDATE INFORMATION -->
+            {% if object %}
+
+                <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
+
+                    <p class="font-medium mb-1">
+                        Assignment information
+                    </p>
+
+                    <p>
+                        Only the assigned role can be modified.
+                        The user and project cannot be changed.
+                    </p>
+
+                </div>
+
+            {% endif %}
+
+            <!-- ACTIONS -->
+            <div class="flex justify-end gap-4 pt-2">
+
+                <a href="{% url 'assignments:list' %}"
+                   class="py-2 px-4 border border-gray-300 text-gray-600 rounded hover:bg-gray-100 transition">
+
+                    Cancel
+
+                </a>
+
+                <button type="submit"
+                        class="py-2 px-4 bg-[#dcb883] text-[#47474b] rounded hover:bg-[#5e4d35] hover:text-[#b4b4b6] hover:cursor-pointer transition">
+
+                    {% if object %}
+                        Save Changes
+                    {% else %}
+                        Create Assignment
+                    {% endif %}
+
+                </button>
+
+            </div>
+
+        </form>
+
     </div>
+
+</div>
+
 {% endblock content %}

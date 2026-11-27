@@ -1,19 +1,167 @@
 {% extends "base/_layout.html" %}
 
 {% block content %}
-    <div class="max-w-3xl mx-auto px-4 py-8 flex flex-col">
-        <div class="bg-white rounded-xl shadow hover:shadow-lg transition p-4 flex flex-col gap-8">
-            <div class="flex flex-col justify-center items-center gap-2">
-                <h2 class="text-2xl font-bold mb-4">Delete Assignment</h2>
-                <p>Are you sure you want to delete <strong>{{ object.pk }}</strong> related to <strong>{{ object.project.name }}</strong> and user <strong>{{object.user.username}}</strong>?</p>
-            </div>
-            <div class="flex flex-row justify-center items-center gap-3">
-                <form method="post" class="mt-4">
-                    {% csrf_token %}
-                    <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-400 hover:cursor-pointer">Delete</button>
-                </form>
-                <a href="{% url "assignments:list" %}" class="text-gray-600 mt-4 inline-block">Cancel</a>
-            </div>
+
+<div class="max-w-3xl mx-auto px-4 py-8">
+
+    <div class="bg-white rounded-xl shadow p-6 md:p-8 flex flex-col gap-6">
+
+        <!-- HEADER -->
+        <div class="text-center">
+
+            <h2 class="text-2xl font-bold text-gray-800 mb-2">
+                Delete Assignment
+            </h2>
+
+            <p class="text-sm text-gray-500">
+                Remove a team member from a project.
+            </p>
+
         </div>
+
+        <!-- ASSIGNMENT INFORMATION -->
+        <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 space-y-3">
+
+            <div class="flex justify-between items-center">
+                <span class="font-medium text-gray-600">
+                    User
+                </span>
+
+                <span class="font-semibold text-gray-800">
+                    {{ object.user.username }}
+                </span>
+            </div>
+
+            <div class="flex justify-between items-center">
+                <span class="font-medium text-gray-600">
+                    Role
+                </span>
+
+                <span class="px-2 py-1 text-xs rounded-lg bg-blue-100 text-blue-700">
+                    {{ object.role.name }}
+                </span>
+            </div>
+
+            <div class="flex justify-between items-center">
+                <span class="font-medium text-gray-600">
+                    Project
+                </span>
+
+                <span class="font-semibold text-gray-800">
+                    {{ object.project.name }}
+                </span>
+            </div>
+
+            <div class="flex justify-between items-center">
+                <span class="font-medium text-gray-600">
+                    Assigned tasks
+                </span>
+
+                <span class="font-semibold {% if assigned_tasks_count %}text-red-600{% else %}text-green-600{% endif %}">
+                    {{ assigned_tasks_count }}
+                </span>
+            </div>
+
+        </div>
+
+        <!-- FORM ERRORS -->
+        {% if form.non_field_errors %}
+
+            <div role="alert"
+                 class="bg-red-100 border border-red-200 text-red-700 rounded-lg p-4 text-sm">
+
+                {% for error in form.non_field_errors %}
+                    <p>{{ error }}</p>
+                {% endfor %}
+
+            </div>
+
+        {% endif %}
+
+        <!-- DELETE WARNING -->
+        {% if can_delete_assignment %}
+
+            <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-800">
+
+                <p class="font-semibold mb-2">
+                    Warning: This action cannot be undone.
+                </p>
+
+                <p class="mb-2">
+                    Removing this assignment will revoke the member's
+                    access to this project through this assignment.
+                </p>
+
+                <p>
+                    The user account, project and role will not be deleted.
+                </p>
+
+            </div>
+
+        {% else %}
+
+            <div role="alert"
+                 class="bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-red-700">
+
+                <p class="font-semibold mb-2">
+                    Assignment cannot be deleted.
+                </p>
+
+                <p class="mb-2">
+                    This member still has {{ assigned_tasks_count }}
+                    assigned task{{ assigned_tasks_count|pluralize }}
+                    in this project.
+                </p>
+
+                <p>
+                    Reassign or unassign those tasks before removing
+                    this member from the project.
+                </p>
+
+                <a href="{% url 'projects:detail' object.project_id %}"
+                   class="inline-block mt-3 font-medium underline hover:text-red-900">
+                    View Project
+                </a>
+
+            </div>
+
+        {% endif %}
+
+        <!-- ACTIONS -->
+        <div class="flex flex-wrap justify-center items-center gap-4 pt-2">
+
+            <a href="{% url 'assignments:list' %}"
+               class="px-4 py-2 border border-gray-300 text-gray-600 rounded-lg hover:bg-gray-100 transition">
+                Cancel
+            </a>
+
+            {% if can_delete_assignment %}
+
+                <form method="post">
+
+                    {% csrf_token %}
+
+                    <button type="submit"
+                            class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 hover:cursor-pointer transition">
+                        Delete Assignment
+                    </button>
+
+                </form>
+
+            {% else %}
+
+                <button type="button"
+                        disabled
+                        class="px-4 py-2 bg-gray-200 text-gray-400 rounded-lg cursor-not-allowed">
+                    Delete Assignment
+                </button>
+
+            {% endif %}
+
+        </div>
+
     </div>
+
+</div>
+
 {% endblock content %}

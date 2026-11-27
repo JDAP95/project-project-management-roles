@@ -5,6 +5,7 @@
 
     <!-- HEADER -->
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+
         <h1 class="text-3xl font-bold text-gray-800">
             Project {{ project.pk }} - {{ project.name }}
         </h1>
@@ -24,7 +25,7 @@
                 </a>
 
                 <a href="{% url 'projects:delete' project.pk %}"
-                   class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition btn-danger">
+                   class="inline-flex items-center px-4 py-2 bg-red-600 text-white rounded-lg shadow hover:bg-red-700 transition">
                     Delete
                 </a>
 
@@ -36,6 +37,7 @@
             </a>
 
         </div>
+
     </div>
 
     <!-- PROJECT INFORMATION & TEAM -->
@@ -44,10 +46,14 @@
         <!-- PROJECT INFO -->
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 bg-white rounded-xl shadow hover:shadow-lg transition p-6 flex-1">
 
-            <p><strong>Description:</strong> {{ project.description }}</p>
+            <p class="break-words">
+                <strong>Description:</strong>
+                {{ project.description|default:"No description provided." }}
+            </p>
 
             <p>
                 <strong>Status:</strong>
+
                 <span class="px-2 py-1 rounded-full text-sm
                     {% if project.status == 'active' %}
                         bg-green-100 text-green-700
@@ -58,30 +64,56 @@
                     {% else %}
                         bg-gray-100 text-gray-700
                     {% endif %}">
+
                     {{ project.get_status_display }}
+
                 </span>
             </p>
 
-            <p><strong>Start Date:</strong> {{ project.start_date }}</p>
-            <p><strong>End Date:</strong> {{ project.end_date|default_if_none:"—" }}</p>
-            <p><strong>Estimated Hours:</strong> {{ project.estimated_hours }}</p>
-            <p><strong>Actual Hours:</strong> {{ project.actual_hours|default_if_none:"—" }}</p>
+            <p>
+                <strong>Start Date:</strong>
+                {{ project.start_date|date:"d M Y" }}
+            </p>
+
+            <p>
+                <strong>End Date:</strong>
+                {{ project.end_date|date:"d M Y"|default:"—" }}
+            </p>
+
+            <p>
+                <strong>Estimated Hours:</strong>
+                {{ project.estimated_hours|floatformat:"-2" }} h
+            </p>
+
+            <p>
+                <strong>Actual Hours:</strong>
+
+                {% if project.actual_hours is not None %}
+                    {{ project.actual_hours|floatformat:"-2" }} h
+                {% else %}
+                    —
+                {% endif %}
+            </p>
 
             <p>
                 <strong>Progress:</strong>
+
                 <span class="px-2 py-1 rounded-full bg-purple-100 text-purple-700 text-sm">
                     {{ project.progress }}%
                 </span>
             </p>
 
-            <p><strong>Created by:</strong> {{ project.created_by }}</p>
+            <p>
+                <strong>Created by:</strong>
+                {{ project.created_by.username }}
+            </p>
 
         </div>
 
         <!-- TEAM MEMBERS -->
-        <div class="bg-white rounded-xl shadow hover:shadow-lg transition p-6 flex-1 overflow-auto">
+        <div class="bg-white rounded-xl shadow hover:shadow-lg transition p-6 flex-1 overflow-x-auto">
 
-            <div class="flex justify-between items-center mb-4">
+            <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
 
                 <h2 class="text-xl font-semibold text-gray-800">
                     Members
@@ -99,6 +131,7 @@
             </div>
 
             <table class="min-w-full">
+
                 <thead>
                     <tr class="text-[#dcb883]">
                         <th class="py-2 px-4 text-left">User</th>
@@ -108,28 +141,55 @@
                 </thead>
 
                 <tbody>
+
                     {% for assignment in members %}
 
                         <tr class="border-t hover:bg-gray-50 transition">
 
                             <td class="py-2 px-4">
+
                                 {{ assignment.user.username }}
+
+                                {% if assignment.user_id == user.id %}
+
+                                    <span class="ml-1 px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-700">
+                                        You
+                                    </span>
+
+                                {% endif %}
+
                             </td>
 
                             <td class="py-2 px-4">
+
                                 {{ assignment.role.name }}
+
+                                {% if not assignment.role.is_active %}
+
+                                    <span class="ml-1 px-2 py-1 rounded-full text-xs bg-red-100 text-red-700">
+                                        Inactive Role
+                                    </span>
+
+                                {% endif %}
+
                             </td>
 
                             <td class="py-2 px-4">
+
                                 {% if assignment.user.is_active %}
+
                                     <span class="text-sm text-green-600">
                                         Active
                                     </span>
+
                                 {% else %}
+
                                     <span class="text-sm text-red-600">
                                         Inactive
                                     </span>
+
                                 {% endif %}
+
                             </td>
 
                         </tr>
@@ -137,13 +197,18 @@
                     {% empty %}
 
                         <tr>
-                            <td colspan="3" class="py-2 px-4 text-gray-500 text-center">
+                            <td colspan="3"
+                                class="py-2 px-4 text-gray-500 text-center">
+
                                 No members assigned.
+
                             </td>
                         </tr>
 
                     {% endfor %}
+
                 </tbody>
+
             </table>
 
         </div>
@@ -151,113 +216,213 @@
     </div>
 
     <!-- TASKS -->
-    <div class="bg-white rounded-xl shadow hover:shadow-lg transition p-6 overflow-x-auto">
+    <div class="bg-white rounded-xl shadow hover:shadow-lg transition p-6">
 
-        <div class="flex justify-between items-center mb-4">
+        <!-- TASK HEADER -->
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
 
             <h3 class="text-xl font-semibold text-gray-800">
                 Tasks
             </h3>
 
-            {% if can_manage_project %}
+            <div class="flex flex-wrap items-center gap-3">
 
-                <a href="{% url 'projects:task_create' project.pk %}"
-                   class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
-                    New Task
+                <a href="{% url 'tasks:list' %}?project={{ project.pk }}"
+                   class="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-600 rounded-lg hover:bg-gray-100 transition">
+
+                    View All Tasks
+
                 </a>
 
-            {% endif %}
+                {% if can_manage_project %}
+
+                    <a href="{% url 'projects:task_create' project.pk %}"
+                       class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+
+                        New Task
+
+                    </a>
+
+                {% endif %}
+
+            </div>
 
         </div>
 
-        <table class="min-w-full border rounded-lg overflow-hidden">
+        <!-- TASK TABLE -->
+        <div class="overflow-x-auto">
 
-            <thead class="bg-gray-100">
-                <tr>
-                    <th class="py-2 px-4 text-left">Title</th>
-                    <th class="py-2 px-4 text-left">Status</th>
-                    <th class="py-2 px-4 text-left">Assigned To</th>
-                    <th class="py-2 px-4 text-left">Actions</th>
-                </tr>
-            </thead>
+            <table class="min-w-full border rounded-lg whitespace-nowrap">
 
-            <tbody>
-
-                {% for task in tasks %}
-
-                    <tr class="border-t hover:bg-gray-50 transition">
-
-                        <td class="py-2 px-4 font-medium">
-                            {{ task.title }}
-                        </td>
-
-                        <td class="py-2 px-4">
-
-                            <span class="px-2 py-1 rounded-full text-sm
-                                {% if task.status == 'done' %}
-                                    bg-green-100 text-green-700
-                                {% elif task.status == 'in_progress' %}
-                                    bg-blue-100 text-blue-700
-                                {% elif task.status == 'blocked' %}
-                                    bg-red-100 text-red-700
-                                {% else %}
-                                    bg-gray-100 text-gray-700
-                                {% endif %}">
-
-                                {{ task.get_status_display }}
-
-                            </span>
-
-                        </td>
-
-                        <td class="py-2 px-4">
-                            {% if task.assigned_to %}
-                                {{ task.assigned_to.username }}
-                            {% else %}
-                                —
-                            {% endif %}
-                        </td>
-
-                        <td class="py-2 px-4 space-x-2">
-
-                            {% if can_manage_project or task.assigned_to_id == user.id %}
-
-                                <a href="{% url 'projects:task_update' project.pk task.pk %}"
-                                   class="text-blue-600 hover:underline">
-                                    Edit
-                                </a>
-
-                            {% endif %}
-
-                            {% if can_manage_project %}
-
-                                <a href="{% url 'projects:task_delete' project.pk task.pk %}"
-                                   class="text-red-600 hover:underline">
-                                    Delete
-                                </a>
-
-                            {% elif task.assigned_to_id != user.id %}
-
-                                <span class="text-gray-400">—</span>
-
-                            {% endif %}
-
-                        </td>
-
-                    </tr>
-
-                {% empty %}
+                <thead class="bg-gray-100">
 
                     <tr>
-                        <td colspan="4" class="py-4 text-gray-500 text-center">
-                            No tasks in this project.
-                        </td>
+                        <th class="py-2 px-4 text-left">Title</th>
+                        <th class="py-2 px-4 text-left">Status</th>
+                        <th class="py-2 px-4 text-left">Priority</th>
+                        <th class="py-2 px-4 text-left">Assigned To</th>
+                        <th class="py-2 px-4 text-left">Due Date</th>
+                        <th class="py-2 px-4 text-left">Actions</th>
                     </tr>
 
-                {% endfor %}
+                </thead>
 
-            </tbody>
-        </table>
+                <tbody>
+
+                    {% for task in tasks %}
+
+                        <tr class="border-t hover:bg-gray-50 transition">
+
+                            <!-- TITLE -->
+                            <td class="py-2 px-4 font-medium">
+
+                                {{ task.title }}
+
+                            </td>
+
+                            <!-- STATUS -->
+                            <td class="py-2 px-4">
+
+                                <span class="px-2 py-1 rounded-full text-sm
+                                    {% if task.status == 'done' %}
+                                        bg-green-100 text-green-700
+                                    {% elif task.status == 'in_progress' %}
+                                        bg-blue-100 text-blue-700
+                                    {% elif task.status == 'blocked' %}
+                                        bg-red-100 text-red-700
+                                    {% else %}
+                                        bg-gray-100 text-gray-700
+                                    {% endif %}">
+
+                                    {{ task.get_status_display }}
+
+                                </span>
+
+                            </td>
+
+                            <!-- PRIORITY -->
+                            <td class="py-2 px-4">
+
+                                <span class="px-2 py-1 rounded-full text-sm
+                                    {% if task.priority == 'high' %}
+                                        bg-red-100 text-red-700
+                                    {% elif task.priority == 'medium' %}
+                                        bg-yellow-100 text-yellow-700
+                                    {% else %}
+                                        bg-green-100 text-green-700
+                                    {% endif %}">
+
+                                    {{ task.get_priority_display }}
+
+                                </span>
+
+                            </td>
+
+                            <!-- ASSIGNED TO -->
+                            <td class="py-2 px-4">
+
+                                {% if task.assigned_to %}
+
+                                    {{ task.assigned_to.username }}
+
+                                    {% if task.assigned_to_id == user.id %}
+
+                                        <span class="ml-1 px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-700">
+                                            You
+                                        </span>
+
+                                    {% endif %}
+
+                                    {% if not task.assigned_to.is_active %}
+
+                                        <span class="ml-1 px-2 py-1 rounded-full text-xs bg-red-100 text-red-700">
+                                            Inactive
+                                        </span>
+
+                                    {% endif %}
+
+                                {% else %}
+
+                                    <span class="text-gray-400">
+                                        Unassigned
+                                    </span>
+
+                                {% endif %}
+
+                            </td>
+
+                            <!-- DUE DATE -->
+                            <td class="py-2 px-4">
+
+                                {{ task.due_date|date:"d M Y"|default:"—" }}
+
+                            </td>
+
+                            <!-- ACTIONS -->
+                            <td class="py-2 px-4">
+
+                                <div class="flex flex-wrap items-center gap-3">
+
+                                    <a href="{% url 'tasks:detail' task.pk %}"
+                                       class="text-sm text-blue-600 hover:underline">
+
+                                        View
+
+                                    </a>
+
+                                    {% if task.pk in manageable_task_ids %}
+
+                                        <a href="{% url 'projects:task_update' project.pk task.pk %}"
+                                           class="text-sm text-yellow-600 hover:underline">
+
+                                            Edit
+
+                                        </a>
+
+                                        <a href="{% url 'projects:task_delete' project.pk task.pk %}"
+                                           class="text-sm text-red-600 hover:underline">
+
+                                            Delete
+
+                                        </a>
+
+                                    {% elif task.pk in updatable_task_ids %}
+
+                                        <a href="{% url 'projects:task_progress' project.pk task.pk %}"
+                                           class="text-sm text-green-600 hover:underline">
+
+                                            Update Progress
+
+                                        </a>
+
+                                    {% endif %}
+
+                                </div>
+
+                            </td>
+
+                        </tr>
+
+                    {% empty %}
+
+                        <tr>
+
+                            <td colspan="6"
+                                class="py-6 text-gray-500 text-center">
+
+                                No tasks in this project.
+
+                            </td>
+
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
 
     </div>
 
