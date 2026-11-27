@@ -162,7 +162,7 @@
                         <!-- ROLE -->
                         <td class="py-3 px-4">
 
-                            {% if assignment.role.code == "MANAGER" %}
+                            {% if assignment.role.is_reserved %}
 
                                 <span class="px-2 py-1 text-xs rounded-lg bg-[#dcb883]/20 text-[#5e4d35]">
                                     {{ assignment.role.name }}
@@ -230,7 +230,7 @@
                                         Delete
                                     </a>
 
-                                {% elif assignment.role.code == "MANAGER" or assignment.user_id == assignment.project.created_by_id %}
+                                {% elif assignment.role.is_reserved or assignment.user_id == assignment.project.created_by_id %}
 
                                     <span class="text-xs text-gray-500">
                                         Protected

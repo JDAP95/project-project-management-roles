@@ -43,7 +43,7 @@ def get_manageable_projects(user, queryset):
     return queryset.filter(
         created_by=user,
         assignments__user=user,
-        assignments__role__code="MANAGER",
+        assignments__role__code=Role.MANAGER_CODE,
         assignments__role__is_active=True,
     ).distinct()
 
@@ -77,7 +77,7 @@ def get_manageable_assignments(user, queryset):
     return queryset.filter(
         project__in=manageable_projects
     ).exclude(
-        role__code="MANAGER"
+        role__code=Role.MANAGER_CODE
     ).exclude(
         user_id=F("project__created_by_id")
     )
@@ -113,7 +113,7 @@ def get_assignable_roles(user):
     queryset = Role.objects.filter(
         is_active=True
     ).exclude(
-        code="MANAGER"
+        code=Role.MANAGER_CODE
     )
 
     if not user.is_authenticated:

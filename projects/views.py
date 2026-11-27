@@ -83,15 +83,16 @@ class ProjectCreate(ManagerRequiredMixin, CreateView):
     @transaction.atomic
     def form_valid(self, form):
         manager_role = Role.objects.filter(
-            code="MANAGER",
+            code=Role.MANAGER_CODE,
             is_active=True,
         ).first()
 
         if manager_role is None:
             form.add_error(
                 None,
-                "The MANAGER role is unavailable."
+                f"The {Role.MANAGER_CODE} role is unavailable."
             )
+
             return self.form_invalid(form)
 
         form.instance.created_by = self.request.user

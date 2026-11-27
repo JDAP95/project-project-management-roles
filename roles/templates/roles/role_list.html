@@ -1,88 +1,363 @@
 {% extends "base/_layout.html" %}
 
 {% block content %}
+
 <div class="max-w-7xl mx-auto px-4 py-8 space-y-6">
 
     <!-- HEADER -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div class="flex flex-col md:flex-row md:items-center
+                md:justify-between gap-4">
+
         <div>
-            <h1 class="text-3xl font-bold text-gray-800">Roles</h1>
-            <p class="text-sm text-gray-500">Define permissions and responsibilities</p>
+
+            <h1 class="text-3xl font-bold text-gray-800">
+                Roles
+            </h1>
+
+            <p class="text-sm text-gray-500 mt-1">
+                Define project responsibilities and manage global roles.
+            </p>
+
         </div>
 
         {% if request.user.is_superuser %}
-            <a href="{% url "roles:create" %}"
-               class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+
+            <a href="{% url 'roles:create' %}"
+               class="inline-flex items-center justify-center
+                      px-4 py-2 bg-[#dcb883] text-[#47474b]
+                      rounded-lg shadow hover:bg-[#5e4d35]
+                      hover:text-[#b4b4b6] transition">
+
                 + New Role
+
             </a>
+
         {% endif %}
+
     </div>
+
+
+    <!-- SYSTEM ROLE INFORMATION -->
+    <div class="flex items-start gap-3 p-4
+                bg-amber-50 border border-amber-200 rounded-lg">
+
+        <span class="text-xl" aria-hidden="true">
+            🔒
+        </span>
+
+        <div>
+
+            <p class="text-sm font-semibold text-amber-800">
+                Protected System Role
+            </p>
+
+            <p class="text-sm text-amber-700 mt-1">
+                The MANAGER role is automatically assigned to
+                project creators and cannot be modified,
+                deactivated or deleted through this interface.
+            </p>
+
+        </div>
+
+    </div>
+
 
     <!-- TABLE -->
-    <div class="bg-white rounded-xl shadow overflow-hidden">
+    <div class="bg-white rounded-xl shadow
+                border border-gray-200 overflow-hidden">
 
-        <table class="w-full">
-            <!-- HEADER -->
-            <thead class="bg-gray-50 text-[#dcb883] text-sm uppercase">
-                <tr>
-                    <th class="py-3 px-4 text-left">Role</th>
-                    <th class="py-3 px-4 text-left">Description</th>
+        <div class="overflow-x-auto">
 
-                    {% if request.user.is_superuser %}
-                        <th class="py-3 px-4 text-right">Actions</th>
-                    {% endif %}
-                </tr>
-            </thead>
+            <table class="w-full text-sm">
 
-            <!-- BODY -->
-            <tbody class="divide-y">
-                {% for role in roles %}
-                <tr class="hover:bg-gray-50 transition">
+                <!-- TABLE HEADER -->
+                <thead class="bg-gray-50 text-gray-600 uppercase">
 
-                    <!-- NAME -->
-                    <td class="py-3 px-4 font-medium text-gray-800">
-                        <span class="px-2 py-1 text-xs rounded-lg bg-purple-100 text-purple-700">
-                            {{ role.name }}
-                        </span>
-                    </td>
+                    <tr>
 
-                    <!-- DESCRIPTION -->
-                    <td class="py-3 px-4 text-gray-600">
-                        {% if role.description %}
-                            {{ role.description }}
-                        {% else %}
-                            <span class="text-gray-400 italic">No description</span>
+                        <th scope="col" class="py-3 px-4 text-left">
+                            Code
+                        </th>
+
+                        <th scope="col" class="py-3 px-4 text-left">
+                            Role
+                        </th>
+
+                        <th scope="col" class="py-3 px-4 text-left">
+                            Description
+                        </th>
+
+                        <th scope="col" class="py-3 px-4 text-left">
+                            Type
+                        </th>
+
+                        <th scope="col" class="py-3 px-4 text-left">
+                            Status
+                        </th>
+
+                        {% if request.user.is_superuser %}
+
+                            <th scope="col"
+                                class="py-3 px-4 text-right">
+                                Actions
+                            </th>
+
                         {% endif %}
-                    </td>
 
-                    <!-- ACTIONS -->
-                    {% if request.user.is_superuser %}
-                        <td class="py-3 px-4 text-right space-x-3">
-                            <a href="{% url "roles:update" role.pk %}"
-                               class="text-sm text-blue-600 hover:underline">
-                                Edit
-                            </a>
+                    </tr>
 
-                            <a href="{% url "roles:delete" role.pk %}"
-                               class="text-sm text-red-600 hover:underline">
-                                Delete
-                            </a>
-                        </td>
-                    {% endif %}
+                </thead>
 
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="{% if request.user.is_superuser %}3{% else %}2{% endif %}"
-                        class="py-10 text-center text-gray-400">
-                        No roles created yet
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
 
-        </table>
+                <!-- TABLE BODY -->
+                <tbody class="divide-y divide-gray-200">
+
+                    {% for role in roles %}
+
+                        <tr class="hover:bg-gray-50 transition">
+
+
+                            <!-- CODE -->
+                            <td class="py-4 px-4">
+
+                                <span class="font-mono text-xs
+                                             font-semibold text-gray-600
+                                             break-all">
+
+                                    {{ role.code }}
+
+                                </span>
+
+                            </td>
+
+
+                            <!-- ROLE NAME -->
+                            <td class="py-4 px-4">
+
+                                {% if role.is_reserved %}
+
+                                    <span class="inline-flex items-center
+                                                 gap-1 px-2 py-1
+                                                 text-xs font-medium
+                                                 rounded-lg bg-amber-100
+                                                 text-amber-800">
+
+                                        🔒 {{ role.name }}
+
+                                    </span>
+
+                                {% else %}
+
+                                    <span class="inline-flex px-2 py-1
+                                                 text-xs font-medium
+                                                 rounded-lg bg-purple-100
+                                                 text-purple-700">
+
+                                        {{ role.name }}
+
+                                    </span>
+
+                                {% endif %}
+
+                            </td>
+
+
+                            <!-- DESCRIPTION -->
+                            <td class="py-4 px-4 text-gray-600
+                                       min-w-45">
+
+                                {% if role.description %}
+
+                                    <p class="whitespace-pre-wrap
+                                              [wrap-anywhere]">{{ role.description }}</p>
+
+                                {% else %}
+
+                                    <span class="text-gray-400 italic">
+                                        No description
+                                    </span>
+
+                                {% endif %}
+
+                            </td>
+
+
+                            <!-- ROLE TYPE -->
+                            <td class="py-4 px-4 whitespace-nowrap">
+
+                                {% if role.is_reserved %}
+
+                                    <span class="inline-flex px-2 py-1
+                                                 rounded-full text-xs
+                                                 font-medium bg-amber-100
+                                                 text-amber-800">
+
+                                        System
+
+                                    </span>
+
+                                {% else %}
+
+                                    <span class="inline-flex px-2 py-1
+                                                 rounded-full text-xs
+                                                 font-medium bg-gray-100
+                                                 text-gray-600">
+
+                                        Custom
+
+                                    </span>
+
+                                {% endif %}
+
+                            </td>
+
+
+                            <!-- STATUS -->
+                            <td class="py-4 px-4 whitespace-nowrap">
+
+                                {% if role.is_active %}
+
+                                    <span class="inline-flex items-center
+                                                 gap-2 px-2 py-1
+                                                 rounded-full text-xs
+                                                 font-medium bg-green-100
+                                                 text-green-700">
+
+                                        <span class="w-2 h-2 rounded-full
+                                                     bg-green-500"
+                                              aria-hidden="true"></span>
+
+                                        Active
+
+                                    </span>
+
+                                {% else %}
+
+                                    <span class="inline-flex items-center
+                                                 gap-2 px-2 py-1
+                                                 rounded-full text-xs
+                                                 font-medium bg-red-100
+                                                 text-red-700">
+
+                                        <span class="w-2 h-2 rounded-full
+                                                     bg-red-500"
+                                              aria-hidden="true"></span>
+
+                                        Inactive
+
+                                    </span>
+
+                                {% endif %}
+
+                            </td>
+
+
+                            <!-- ACTIONS -->
+                            {% if request.user.is_superuser %}
+
+                                <td class="py-4 px-4 text-right
+                                           whitespace-nowrap">
+
+                                    {% if role.is_reserved %}
+
+                                        <span class="inline-flex
+                                                     items-center gap-1
+                                                     text-xs font-medium
+                                                     text-gray-400">
+
+                                            🔒 Protected
+
+                                        </span>
+
+                                    {% else %}
+
+                                        <div class="flex items-center
+                                                    justify-end gap-3">
+
+                                            <a href="{% url 'roles:update' role.pk %}"
+                                               class="text-sm font-medium
+                                                      text-blue-600
+                                                      hover:underline">
+
+                                                Edit
+
+                                            </a>
+
+                                            <a href="{% url 'roles:delete' role.pk %}"
+                                               class="text-sm font-medium
+                                                      text-red-600
+                                                      hover:underline">
+
+                                                Delete
+
+                                            </a>
+
+                                        </div>
+
+                                    {% endif %}
+
+                                </td>
+
+                            {% endif %}
+
+                        </tr>
+
+                    {% empty %}
+
+                        <tr>
+
+                            <td colspan="{% if request.user.is_superuser %}6{% else %}5{% endif %}"
+                                class="py-12 px-4 text-center">
+
+                                <p class="font-medium text-gray-600">
+                                    No roles available.
+                                </p>
+
+                                {% if request.user.is_superuser %}
+
+                                    <p class="text-sm text-gray-400 mt-2">
+                                        Create a role to define project
+                                        responsibilities.
+                                    </p>
+
+                                    <a href="{% url 'roles:create' %}"
+                                       class="inline-flex items-center
+                                              justify-center mt-4 px-4 py-2
+                                              bg-[#dcb883] text-[#47474b]
+                                              rounded-lg shadow
+                                              hover:bg-[#5e4d35]
+                                              hover:text-[#b4b4b6]
+                                              transition">
+
+                                        + New Role
+
+                                    </a>
+
+                                {% endif %}
+
+                            </td>
+
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
     </div>
 
+
+    <!-- FOOTER INFORMATION -->
+    <p class="text-xs text-gray-500">
+
+        Inactive roles retain their existing assignments but
+        cannot be selected for new assignments.
+
+    </p>
+
 </div>
-{% endblock %}
+
+{% endblock content %}
