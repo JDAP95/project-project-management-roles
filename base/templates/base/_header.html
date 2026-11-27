@@ -18,6 +18,14 @@
                     <li><a href="{% url "projects:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Projects</a></li>
                     <li><a href="{% url "tasks:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Tasks</a></li>
                     <li><a href="{% url "assignments:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Assignments</a></li>
+                    {% if user.is_superuser or user.account_type == "manager" %}
+                        <li>
+                            <a href="{% url 'users:list' %}"
+                            class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">
+                                Members
+                            </a>
+                        </li>
+                    {% endif %}
                     <li><a href="{% url "roles:list" %}" class="hover:underline hover:underline-offset-2 hover:decoration-[#dcb883]">Roles</a></li>
 
                     <li class="relative group">

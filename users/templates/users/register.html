@@ -9,7 +9,7 @@
             <form method="post" class="space-y-4">
                 {% csrf_token %}
 
-                {% if form.non_field_error %}
+                {% if form.non_field_errors %}
                     <div class="bg-red-100 text-red-700 p-2 rounded">
                         {{ form.non_field_errors }}
                     </div>
