@@ -36,6 +36,10 @@ class RoleAdmin(admin.ModelAdmin):
 
     ordering = ("name",)
 
+    # ======================================================
+    # DISPLAY METHODS
+    # ======================================================
+
     @admin.display(
         boolean=True,
         description="System Role",
@@ -43,13 +47,47 @@ class RoleAdmin(admin.ModelAdmin):
     def is_system_role(self, obj):
         return obj.is_reserved
 
+    # ======================================================
+    # ADMIN PERMISSIONS
+    # ======================================================
+
+    def has_module_permission(self, request):
+        return (
+            request.user.is_active
+            and request.user.is_superuser
+        )
+
+    def has_view_permission(self, request, obj=None):
+        return (
+            request.user.is_active
+            and request.user.is_superuser
+        )
+
+    def has_add_permission(self, request):
+        return (
+            request.user.is_active
+            and request.user.is_superuser
+        )
+
     def has_change_permission(self, request, obj=None):
+        if not (
+            request.user.is_active
+            and request.user.is_superuser
+        ):
+            return False
+
         if obj is not None and obj.is_reserved:
             return False
 
-        return super().has_change_permission(request, obj)
+        return True
 
     def has_delete_permission(self, request, obj=None):
+        if not (
+            request.user.is_active
+            and request.user.is_superuser
+        ):
+            return False
+
         if obj is not None:
             if obj.is_reserved:
                 return False
@@ -57,7 +95,11 @@ class RoleAdmin(admin.ModelAdmin):
             if obj.assignments.exists():
                 return False
 
-        return super().has_delete_permission(request, obj)
+        return True
+
+    # ======================================================
+    # ADMIN ACTIONS
+    # ======================================================
 
     def get_actions(self, request):
         actions = super().get_actions(request)
