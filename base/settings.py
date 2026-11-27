@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     'assignments.apps.AssignmentsConfig',
     'tasks.apps.TasksConfig',
     'messaging.apps.MessagingConfig',
+    'core',
 
     'tailwind',
     'theme',
