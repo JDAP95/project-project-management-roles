@@ -2,13 +2,22 @@ from django.contrib import admin
 
 from core.admin_mixins import ReadOnlyModelAdmin
 
-from assignments.models import Assignment
+from .models import Assignment
+
+
+# ==========================================================
+# ASSIGNMENT ADMINISTRATION
+# ==========================================================
 
 
 @admin.register(Assignment)
 class AssignmentAdmin(ReadOnlyModelAdmin):
 
     model = Assignment
+
+    # ======================================================
+    # LIST CONFIGURATION
+    # ======================================================
 
     list_display = (
         "user",
@@ -39,11 +48,19 @@ class AssignmentAdmin(ReadOnlyModelAdmin):
         "user__username",
     )
 
+    # ======================================================
+    # QUERY OPTIMIZATION
+    # ======================================================
+
     list_select_related = (
         "user",
         "role",
         "project",
     )
+
+    # ======================================================
+    # READ-ONLY FIELDS
+    # ======================================================
 
     readonly_fields = (
         "user",
@@ -52,6 +69,10 @@ class AssignmentAdmin(ReadOnlyModelAdmin):
         "created_at",
         "updated_at",
     )
+
+    # ======================================================
+    # FIELDSETS
+    # ======================================================
 
     fieldsets = (
         (

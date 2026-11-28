@@ -20,6 +20,10 @@ class ChatAdmin(ReadOnlyModelAdmin):
 
     model = Chat
 
+    # ======================================================
+    # LIST CONFIGURATION
+    # ======================================================
+
     list_display = (
         "id",
         "project",
@@ -39,7 +43,21 @@ class ChatAdmin(ReadOnlyModelAdmin):
         "project__name",
     )
 
-    list_select_related = ("project",)
+    ordering = (
+        "-created_at",
+    )
+
+    # ======================================================
+    # QUERY OPTIMIZATION
+    # ======================================================
+
+    list_select_related = (
+        "project",
+    )
+
+    # ======================================================
+    # READ-ONLY FIELDS
+    # ======================================================
 
     readonly_fields = (
         "project",
@@ -48,8 +66,6 @@ class ChatAdmin(ReadOnlyModelAdmin):
         "participants",
         "created_at",
     )
-
-    ordering = ("-created_at",)
 
     # ======================================================
     # QUERYSET
@@ -60,6 +76,7 @@ class ChatAdmin(ReadOnlyModelAdmin):
         queryset = super().get_queryset(request)
 
         if not self.has_admin_access(request):
+
             return queryset.none()
 
         return get_accessible_chats(
@@ -74,9 +91,11 @@ class ChatAdmin(ReadOnlyModelAdmin):
     def has_view_permission(self, request, obj=None):
 
         if not super().has_view_permission(request, obj):
+
             return False
 
         if obj is None:
+
             return True
 
         return get_accessible_chats(
@@ -92,6 +111,7 @@ class ChatAdmin(ReadOnlyModelAdmin):
     def participants_count(self, obj):
 
         if not obj.is_private:
+
             return "Project members"
 
         return len(obj.participants.all())
@@ -107,6 +127,10 @@ class MessageAdmin(ReadOnlyModelAdmin):
 
     model = Message
 
+    # ======================================================
+    # LIST CONFIGURATION
+    # ======================================================
+
     list_display = (
         "id",
         "chat",
@@ -115,7 +139,9 @@ class MessageAdmin(ReadOnlyModelAdmin):
         "timestamp",
     )
 
-    list_filter = ("timestamp",)
+    list_filter = (
+        "timestamp",
+    )
 
     search_fields = (
         "content",
@@ -123,11 +149,24 @@ class MessageAdmin(ReadOnlyModelAdmin):
         "chat__project__name",
     )
 
+    ordering = (
+        "-timestamp",
+        "-pk",
+    )
+
+    # ======================================================
+    # QUERY OPTIMIZATION
+    # ======================================================
+
     list_select_related = (
         "chat",
         "chat__project",
         "sender",
     )
+
+    # ======================================================
+    # READ-ONLY FIELDS
+    # ======================================================
 
     readonly_fields = (
         "chat",
@@ -135,8 +174,6 @@ class MessageAdmin(ReadOnlyModelAdmin):
         "content",
         "timestamp",
     )
-
-    ordering = ("-timestamp", "-pk")
 
     # ======================================================
     # QUERYSET
@@ -147,6 +184,7 @@ class MessageAdmin(ReadOnlyModelAdmin):
         queryset = super().get_queryset(request)
 
         if not self.has_admin_access(request):
+
             return queryset.none()
 
         return get_accessible_messages(
@@ -161,9 +199,11 @@ class MessageAdmin(ReadOnlyModelAdmin):
     def has_view_permission(self, request, obj=None):
 
         if not super().has_view_permission(request, obj):
+
             return False
 
         if obj is None:
+
             return True
 
         return get_accessible_messages(
@@ -179,6 +219,7 @@ class MessageAdmin(ReadOnlyModelAdmin):
     def content_preview(self, obj):
 
         if len(obj.content) > 80:
+
             return f"{obj.content[:80]}..."
 
         return obj.content
@@ -194,6 +235,10 @@ class MessageReadAdmin(ReadOnlyModelAdmin):
 
     model = MessageRead
 
+    # ======================================================
+    # LIST CONFIGURATION
+    # ======================================================
+
     list_display = (
         "id",
         "message",
@@ -201,12 +246,22 @@ class MessageReadAdmin(ReadOnlyModelAdmin):
         "read_at",
     )
 
-    list_filter = ("read_at",)
+    list_filter = (
+        "read_at",
+    )
 
     search_fields = (
         "user__username",
         "message__content",
     )
+
+    ordering = (
+        "-read_at",
+    )
+
+    # ======================================================
+    # QUERY OPTIMIZATION
+    # ======================================================
 
     list_select_related = (
         "message",
@@ -216,13 +271,15 @@ class MessageReadAdmin(ReadOnlyModelAdmin):
         "user",
     )
 
+    # ======================================================
+    # READ-ONLY FIELDS
+    # ======================================================
+
     readonly_fields = (
         "message",
         "user",
         "read_at",
     )
-
-    ordering = ("-read_at",)
 
     # ======================================================
     # ACCESSIBLE MESSAGES
@@ -244,10 +301,13 @@ class MessageReadAdmin(ReadOnlyModelAdmin):
         queryset = super().get_queryset(request)
 
         if not self.has_admin_access(request):
+
             return queryset.none()
 
         return queryset.filter(
-            message__in=self.get_authorized_messages(request),
+            message__in=self.get_authorized_messages(
+                request,
+            ),
         )
 
     # ======================================================
@@ -257,11 +317,15 @@ class MessageReadAdmin(ReadOnlyModelAdmin):
     def has_view_permission(self, request, obj=None):
 
         if not super().has_view_permission(request, obj):
+
             return False
 
         if obj is None:
+
             return True
 
-        return self.get_authorized_messages(request).filter(
+        return self.get_authorized_messages(
+            request,
+        ).filter(
             pk=obj.message_id,
         ).exists()

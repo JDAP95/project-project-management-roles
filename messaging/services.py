@@ -1,18 +1,155 @@
-from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.contrib.auth import get_user_model
+
+from django.core.exceptions import (
+    PermissionDenied,
+    ValidationError,
+)
+
+from django.db import (
+    IntegrityError,
+    transaction,
+)
+
+from django.utils import timezone
 
 from core.permissions import (
+    is_active_authenticated_user,
     can_create_private_chat,
     get_chat_assignable_users,
     can_send_message,
     can_read_message,
+    get_accessible_chats,
     get_accessible_messages,
 )
+
+from projects.models import Project
 
 from .models import Chat, Message, MessageRead
 
 
-MAX_MESSAGE_LENGTH = 5000
+User = get_user_model()
+
+
+MAX_MESSAGE_LENGTH = Message.MAX_CONTENT_LENGTH
+
+READ_RECEIPT_BATCH_SIZE = 500
+
+
+# ==========================================================
+# INTERNAL VALIDATION HELPERS
+# ==========================================================
+
+
+def _get_current_user(user):
+    """Returns the current active authenticated user."""
+
+    if not is_active_authenticated_user(user):
+
+        raise PermissionDenied(
+            "An active account is required."
+        )
+
+    if user.pk is None:
+
+        raise PermissionDenied(
+            "A saved user account is required."
+        )
+
+    current_user = User.objects.filter(
+        pk=user.pk,
+    ).first()
+
+    if not is_active_authenticated_user(current_user):
+
+        raise PermissionDenied(
+            "An active account is required."
+        )
+
+    return current_user
+
+
+def _get_current_project(project):
+    """Returns the current project and requests a row lock."""
+
+    if project is None or project.pk is None:
+
+        raise ValidationError(
+            "A saved project is required."
+        )
+
+    current_project = (
+        Project.objects.select_for_update()
+        .filter(pk=project.pk)
+        .first()
+    )
+
+    if current_project is None:
+
+        raise ValidationError(
+            "The project is no longer available."
+        )
+
+    return current_project
+
+
+def _get_current_chat(user, chat):
+    """Returns an authorized chat and requests a row lock."""
+
+    if chat is None or chat.pk is None:
+
+        raise ValidationError(
+            "A saved conversation is required."
+        )
+
+    accessible_chats = get_accessible_chats(
+        user=user,
+        queryset=Chat.objects.all(),
+    )
+
+    current_chat = (
+        Chat.objects.select_for_update()
+        .filter(
+            pk__in=accessible_chats.values("pk"),
+            pk=chat.pk,
+        )
+        .first()
+    )
+
+    if current_chat is None:
+
+        raise PermissionDenied(
+            "You cannot access this conversation."
+        )
+
+    return current_chat
+
+
+def _get_current_message(user, message):
+    """Returns the current authorized message."""
+
+    if message is None or message.pk is None:
+
+        raise ValidationError(
+            "A saved message is required."
+        )
+
+    current_message = (
+        get_accessible_messages(
+            user=user,
+            queryset=Message.objects.all(),
+        )
+        .select_related("chat")
+        .filter(pk=message.pk)
+        .first()
+    )
+
+    if current_message is None:
+
+        raise PermissionDenied(
+            "You cannot access this message."
+        )
+
+    return current_message
 
 
 # ==========================================================
@@ -24,18 +161,82 @@ MAX_MESSAGE_LENGTH = 5000
 def get_or_create_public_chat(project):
     """Returns the unique public chat of a project."""
 
-    if project is None or project.pk is None:
-        raise ValidationError(
-            "A saved project is required."
+    current_project = _get_current_project(
+        project,
+    )
+
+    # ------------------------------------------------------
+    # EXISTING PUBLIC CHAT
+    # ------------------------------------------------------
+
+    chat = (
+        Chat.objects.select_for_update()
+        .filter(
+            project=current_project,
+            is_private=False,
+        )
+        .first()
+    )
+
+    if chat is not None:
+
+        chat.full_clean()
+
+        if chat.participants.exists():
+
+            raise ValidationError(
+                "Public chats cannot contain "
+                "explicit participants."
+            )
+
+        return chat
+
+    # ------------------------------------------------------
+    # NEW PUBLIC CHAT
+    # ------------------------------------------------------
+
+    chat = Chat(
+        project=current_project,
+        name="Public Chat",
+        is_private=False,
+    )
+
+    try:
+
+        with transaction.atomic():
+
+            chat.full_clean()
+
+            chat.save(
+                force_insert=True,
+            )
+
+    except (ValidationError, IntegrityError):
+
+        # Recover a public chat created concurrently.
+        existing_chat = (
+            Chat.objects.select_for_update()
+            .filter(
+                project=current_project,
+                is_private=False,
+            )
+            .first()
         )
 
-    chat, created = Chat.objects.get_or_create(
-        project=project,
-        is_private=False,
-        defaults={
-            "name": "Public Chat",
-        },
-    )
+        if existing_chat is None:
+
+            raise
+
+        existing_chat.full_clean()
+
+        if existing_chat.participants.exists():
+
+            raise ValidationError(
+                "Public chats cannot contain "
+                "explicit participants."
+            )
+
+        return existing_chat
 
     return chat
 
@@ -46,61 +247,214 @@ def get_or_create_public_chat(project):
 
 
 @transaction.atomic
-def create_private_chat(user, project, participants, name=""):
-    """Creates a private chat with authorized project participants."""
+def create_private_chat(
+    user,
+    project,
+    participants,
+    name="",
+):
+    """Creates a private chat with authorized participants."""
+
+    current_user = _get_current_user(user)
+
+    current_project = _get_current_project(
+        project,
+    )
+
+    # ------------------------------------------------------
+    # AUTHORIZATION
+    # ------------------------------------------------------
 
     if not can_create_private_chat(
-        user=user,
-        project=project,
+        user=current_user,
+        project=current_project,
     ):
+
         raise PermissionDenied(
-            "You cannot create private chats in this project."
+            "You cannot create private chats "
+            "in this project."
         )
 
-    participants = list(participants)
+    # ------------------------------------------------------
+    # NAME VALIDATION
+    # ------------------------------------------------------
 
-    participant_ids = {
-        participant.pk
-        for participant in participants
-    }
+    if name is None:
 
-    participant_ids.discard(user.pk)
+        name = ""
+
+    if not isinstance(name, str):
+
+        raise ValidationError(
+            {
+                "name": (
+                    "Invalid conversation name."
+                ),
+            },
+        )
+
+    name = name.strip()
+
+    # ------------------------------------------------------
+    # PARTICIPANT VALIDATION
+    # ------------------------------------------------------
+
+    if participants is None:
+
+        raise ValidationError(
+            {
+                "participants": (
+                    "Select at least one participant."
+                ),
+            },
+        )
+
+    participant_ids = set()
+
+    for participant in participants:
+
+        if (
+            not isinstance(participant, User)
+            or participant.pk is None
+        ):
+
+            raise ValidationError(
+                {
+                    "participants": (
+                        "Invalid conversation participant."
+                    ),
+                },
+            )
+
+        participant_ids.add(
+            participant.pk,
+        )
+
+    participant_ids.discard(
+        current_user.pk,
+    )
 
     if not participant_ids:
+
         raise ValidationError(
-            "Select at least one participant."
+            {
+                "participants": (
+                    "Select at least one participant."
+                ),
+            },
         )
 
     allowed_participant_ids = set(
         get_chat_assignable_users(
-            user=user,
-            project=project,
-        ).values_list("pk", flat=True)
+            user=current_user,
+            project=current_project,
+        )
+        .filter(pk__in=participant_ids)
+        .values_list("pk", flat=True)
     )
 
-    if not participant_ids.issubset(
-        allowed_participant_ids
-    ):
+    if participant_ids != allowed_participant_ids:
+
         raise ValidationError(
-            "One or more participants are not available."
+            {
+                "participants": (
+                    "One or more participants "
+                    "are no longer available."
+                ),
+            },
         )
 
-    name = (name or "").strip()
+    # ------------------------------------------------------
+    # CHAT CREATION
+    # ------------------------------------------------------
 
-    if len(name) > 255:
-        raise ValidationError(
-            "The conversation name cannot exceed 255 characters."
-        )
-
-    chat = Chat.objects.create(
-        project=project,
+    chat = Chat(
+        project=current_project,
         name=name,
         is_private=True,
     )
 
-    participant_ids.add(user.pk)
+    chat.full_clean()
 
-    chat.participants.set(participant_ids)
+    chat.save(
+        force_insert=True,
+    )
+
+    # ------------------------------------------------------
+    # PARTICIPANT PERSISTENCE
+    # ------------------------------------------------------
+
+    participant_ids.add(
+        current_user.pk,
+    )
+
+    chat.participants.set(
+        participant_ids,
+    )
+
+    # ------------------------------------------------------
+    # FINAL PARTICIPANT INTEGRITY
+    # ------------------------------------------------------
+
+    persisted_participant_ids = set(
+        chat.participants.values_list(
+            "pk",
+            flat=True,
+        )
+    )
+
+    if (
+        len(persisted_participant_ids) < 2
+        or persisted_participant_ids != participant_ids
+    ):
+
+        raise ValidationError(
+            {
+                "participants": (
+                    "The conversation participants "
+                    "could not be saved correctly."
+                ),
+            },
+        )
+
+    # ------------------------------------------------------
+    # FINAL AUTHORIZATION
+    # ------------------------------------------------------
+
+    if not can_create_private_chat(
+        user=current_user,
+        project=current_project,
+    ):
+
+        raise PermissionDenied(
+            "You cannot create private chats "
+            "in this project."
+        )
+
+    recipient_ids = (
+        persisted_participant_ids
+        - {current_user.pk}
+    )
+
+    current_allowed_ids = set(
+        get_chat_assignable_users(
+            user=current_user,
+            project=current_project,
+        )
+        .filter(pk__in=recipient_ids)
+        .values_list("pk", flat=True)
+    )
+
+    if recipient_ids != current_allowed_ids:
+
+        raise ValidationError(
+            {
+                "participants": (
+                    "One or more participants "
+                    "are no longer available."
+                ),
+            },
+        )
 
     return chat
 
@@ -114,36 +468,78 @@ def create_private_chat(user, project, participants, name=""):
 def send_message(user, chat, content):
     """Creates a message in an authorized conversation."""
 
-    if not can_send_message(
-        user=user,
+    current_user = _get_current_user(user)
+
+    current_chat = _get_current_chat(
+        user=current_user,
         chat=chat,
+    )
+
+    # ------------------------------------------------------
+    # AUTHORIZATION
+    # ------------------------------------------------------
+
+    if not can_send_message(
+        user=current_user,
+        chat=current_chat,
     ):
+
         raise PermissionDenied(
-            "You cannot send messages to this conversation."
+            "You cannot send messages "
+            "to this conversation."
         )
 
+    # ------------------------------------------------------
+    # CONTENT VALIDATION
+    # ------------------------------------------------------
+
     if not isinstance(content, str):
+
         raise ValidationError(
-            "Invalid message content."
+            {
+                "content": (
+                    "Invalid message content."
+                ),
+            },
         )
 
     content = content.strip()
 
     if not content:
+
         raise ValidationError(
-            "The message cannot be empty."
+            {
+                "content": (
+                    "The message cannot be empty."
+                ),
+            },
         )
 
     if len(content) > MAX_MESSAGE_LENGTH:
+
         raise ValidationError(
-            f"The message cannot exceed "
-            f"{MAX_MESSAGE_LENGTH} characters."
+            {
+                "content": (
+                    f"The message cannot exceed "
+                    f"{MAX_MESSAGE_LENGTH} characters."
+                ),
+            },
         )
 
-    message = Message.objects.create(
-        chat=chat,
-        sender=user,
+    # ------------------------------------------------------
+    # MESSAGE PERSISTENCE
+    # ------------------------------------------------------
+
+    message = Message(
+        chat=current_chat,
+        sender=current_user,
         content=content,
+    )
+
+    message.full_clean()
+
+    message.save(
+        force_insert=True,
     )
 
     return message
@@ -157,77 +553,276 @@ def send_message(user, chat, content):
 def get_unread_messages(user, chat=None):
     """Returns accessible messages not yet read by the user."""
 
+    if not is_active_authenticated_user(user):
+
+        return Message.objects.none()
+
+    if user.pk is None:
+
+        return Message.objects.none()
+
     queryset = get_accessible_messages(
         user=user,
         queryset=Message.objects.all(),
     )
 
-    if not user.is_authenticated or not user.is_active:
-        return queryset.none()
-
     if chat is not None:
-        queryset = queryset.filter(chat=chat)
+
+        if chat.pk is None:
+
+            return queryset.none()
+
+        queryset = queryset.filter(
+            chat_id=chat.pk,
+        )
 
     return queryset.exclude(
-        sender=user,
+        sender_id=user.pk,
     ).exclude(
-        read_receipts__user=user,
+        read_receipts__user_id=user.pk,
     )
+
+
+# ==========================================================
+# INDIVIDUAL READ RECEIPT
+# ==========================================================
 
 
 @transaction.atomic
 def mark_message_as_read(user, message):
     """Registers an individual message read receipt."""
 
-    if not can_read_message(
-        user=user,
+    current_user = _get_current_user(user)
+
+    current_message = _get_current_message(
+        user=current_user,
         message=message,
+    )
+
+    current_chat = _get_current_chat(
+        user=current_user,
+        chat=current_message.chat,
+    )
+
+    # ------------------------------------------------------
+    # AUTHORIZATION
+    # ------------------------------------------------------
+
+    current_message = _get_current_message(
+        user=current_user,
+        message=current_message,
+    )
+
+    if (
+        current_message.chat_id != current_chat.pk
+        or not can_read_message(
+            user=current_user,
+            message=current_message,
+        )
     ):
+
         raise PermissionDenied(
             "You cannot access this message."
         )
 
-    if message.sender_id == user.pk:
+    # ------------------------------------------------------
+    # SELF-READ PROTECTION
+    # ------------------------------------------------------
+
+    if current_message.sender_id == current_user.pk:
+
         return None
 
-    receipt, created = MessageRead.objects.get_or_create(
-        message=message,
-        user=user,
+    # ------------------------------------------------------
+    # EXISTING READ RECEIPT
+    # ------------------------------------------------------
+
+    existing_receipt = (
+        MessageRead.objects.filter(
+            message=current_message,
+            user=current_user,
+        ).first()
     )
+
+    if existing_receipt is not None:
+
+        return existing_receipt
+
+    # ------------------------------------------------------
+    # CHRONOLOGICAL VALIDATION
+    # ------------------------------------------------------
+
+    if current_message.timestamp > timezone.now():
+
+        raise ValidationError(
+            "A message cannot be read "
+            "before it was sent."
+        )
+
+    # ------------------------------------------------------
+    # NEW READ RECEIPT
+    # ------------------------------------------------------
+
+    receipt = MessageRead(
+        message=current_message,
+        user=current_user,
+    )
+
+    try:
+
+        with transaction.atomic():
+
+            receipt.full_clean()
+
+            receipt.save(
+                force_insert=True,
+            )
+
+            if receipt.read_at < current_message.timestamp:
+
+                raise ValidationError(
+                    "The read date cannot precede "
+                    "the message timestamp."
+                )
+
+    except (ValidationError, IntegrityError):
+
+        existing_receipt = (
+            MessageRead.objects.filter(
+                message=current_message,
+                user=current_user,
+            ).first()
+        )
+
+        if existing_receipt is None:
+
+            raise
+
+        return existing_receipt
 
     return receipt
 
 
+# ==========================================================
+# BULK CHAT READ RECEIPTS
+# ==========================================================
+
+
 @transaction.atomic
 def mark_chat_as_read(user, chat):
-    """Registers read receipts for all currently unread chat messages."""
+    """Registers receipts for currently unread chat messages."""
+
+    current_user = _get_current_user(user)
+
+    current_chat = _get_current_chat(
+        user=current_user,
+        chat=chat,
+    )
+
+    # ------------------------------------------------------
+    # AUTHORIZATION
+    # ------------------------------------------------------
 
     if not can_send_message(
-        user=user,
-        chat=chat,
+        user=current_user,
+        chat=current_chat,
     ):
+
         raise PermissionDenied(
             "You cannot access this conversation."
         )
 
-    unread_message_ids = list(
+    # ------------------------------------------------------
+    # AUTHORIZED UNREAD MESSAGES
+    # ------------------------------------------------------
+
+    unread_messages = list(
         get_unread_messages(
-            user=user,
-            chat=chat,
-        ).values_list("pk", flat=True)
+            user=current_user,
+            chat=current_chat,
+        ).values_list(
+            "pk",
+            "timestamp",
+        )
     )
+
+    if not unread_messages:
+
+        return
+
+    # ------------------------------------------------------
+    # CHRONOLOGICAL VALIDATION
+    # ------------------------------------------------------
+
+    now = timezone.now()
+
+    if any(
+        timestamp > now
+        for _, timestamp in unread_messages
+    ):
+
+        raise ValidationError(
+            "A message cannot be read "
+            "before it was sent."
+        )
+
+    # ------------------------------------------------------
+    # BULK READ RECEIPT PREPARATION
+    # ------------------------------------------------------
 
     receipts = [
         MessageRead(
             message_id=message_id,
-            user=user,
+            user=current_user,
         )
-        for message_id in unread_message_ids
+        for message_id, _ in unread_messages
     ]
 
-    if receipts:
-        MessageRead.objects.bulk_create(
-            receipts,
-            ignore_conflicts=True,
-            batch_size=500,
+    # ------------------------------------------------------
+    # FINAL AUTHORIZATION
+    # ------------------------------------------------------
+
+    if not can_send_message(
+        user=current_user,
+        chat=current_chat,
+    ):
+
+        raise PermissionDenied(
+            "You cannot access this conversation."
+        )
+
+    # ------------------------------------------------------
+    # BULK PERSISTENCE
+    # ------------------------------------------------------
+
+    MessageRead.objects.bulk_create(
+        receipts,
+        ignore_conflicts=True,
+        batch_size=READ_RECEIPT_BATCH_SIZE,
+    )
+
+    # ------------------------------------------------------
+    # FINAL PERSISTENCE VALIDATION
+    # ------------------------------------------------------
+
+    expected_message_ids = {
+        message_id
+        for message_id, _ in unread_messages
+    }
+
+    persisted_message_ids = set(
+        MessageRead.objects.filter(
+            user=current_user,
+            message_id__in=expected_message_ids,
+        ).values_list(
+            "message_id",
+            flat=True,
+        )
+    )
+
+    if persisted_message_ids != expected_message_ids:
+
+        raise ValidationError(
+            "One or more read receipts "
+            "could not be saved correctly."
         )

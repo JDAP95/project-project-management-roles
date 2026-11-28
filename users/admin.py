@@ -1,12 +1,88 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.forms import UserChangeForm
+
+from django.core.exceptions import ValidationError
 
 from users.models import User
+from users.forms import UserModelValidationMixin
 
 from core.admin_mixins import (
     SuperuserAdminMixin,
     NoBulkActionsAdminMixin,
 )
+
+
+# ==========================================================
+# ADMIN USER CHANGE FORM
+# ==========================================================
+
+
+class AdminUserChangeForm(
+    UserModelValidationMixin,
+    UserChangeForm,
+):
+
+    class Meta(UserChangeForm.Meta):
+
+        model = User
+        fields = "__all__"
+
+    def clean(self):
+
+        cleaned_data = super().clean()
+
+        if self.instance.pk is None:
+
+            return cleaned_data
+
+        original_user = User.objects.filter(
+            pk=self.instance.pk,
+        ).first()
+
+        if original_user is None:
+
+            raise ValidationError(
+                "The user account no longer exists."
+            )
+
+        is_superuser = cleaned_data.get(
+            "is_superuser",
+            original_user.is_superuser,
+        )
+
+        # ==================================================
+        # SUPERUSER PRIVILEGE INTEGRITY
+        # ==================================================
+
+        if (
+            original_user.is_superuser
+            and not is_superuser
+            and original_user.account_type
+            == User.AccountType.MEMBER
+        ):
+
+            if original_user.created_by_id is None:
+
+                raise ValidationError(
+                    "Superuser privileges cannot be removed "
+                    "from a member account without a creator."
+                )
+
+            if original_user.created_users.exists():
+
+                raise ValidationError(
+                    "Superuser privileges cannot be removed "
+                    "because this account has created "
+                    "other users."
+                )
+
+        return cleaned_data
+
+
+# ==========================================================
+# USER ADMINISTRATION
+# ==========================================================
 
 
 @admin.register(User)
@@ -17,6 +93,12 @@ class CustomUserAdmin(
 ):
 
     model = User
+
+    form = AdminUserChangeForm
+
+    # ======================================================
+    # LIST CONFIGURATION
+    # ======================================================
 
     list_display = (
         "username",
@@ -51,6 +133,10 @@ class CustomUserAdmin(
 
     list_select_related = ("created_by",)
 
+    # ======================================================
+    # READ-ONLY FIELDS
+    # ======================================================
+
     readonly_fields = (
         "account_type",
         "created_by",
@@ -58,6 +144,10 @@ class CustomUserAdmin(
         "created_at",
         "updated_at",
     )
+
+    # ======================================================
+    # FIELDSETS
+    # ======================================================
 
     fieldsets = UserAdmin.fieldsets + (
         (
@@ -91,27 +181,16 @@ class CustomUserAdmin(
         ),
     )
 
-    add_fieldsets = UserAdmin.add_fieldsets + (
-        (
-            "JDProTeam Information",
-            {
-                "fields": (
-                    "email",
-                    "job_title",
-                    "timezone",
-                ),
-            },
-        ),
-    )
-
     # ======================================================
     # ADMIN PERMISSIONS
     # ======================================================
 
     def has_add_permission(self, request):
+
         return False
 
     def has_delete_permission(self, request, obj=None):
+
         return False
 
     # ======================================================
@@ -134,4 +213,4 @@ class CustomUserAdmin(
                 )
             )
 
-        return tuple(readonly_fields)
+        return tuple(dict.fromkeys(readonly_fields))

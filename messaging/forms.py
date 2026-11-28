@@ -1,5 +1,12 @@
 from django import forms
+
 from django.contrib.auth import get_user_model
+
+from django.core.exceptions import (
+    PermissionDenied,
+    ValidationError,
+    NON_FIELD_ERRORS,
+)
 
 from core.permissions import (
     can_create_private_chat,
@@ -14,12 +21,57 @@ User = get_user_model()
 
 
 # ==========================================================
+# MESSAGING MODEL VALIDATION MIXIN
+# ==========================================================
+
+
+class MessagingModelValidationMixin:
+
+    # ======================================================
+    # MODEL VALIDATION ERRORS
+    # ======================================================
+
+    def _update_errors(self, errors):
+
+        if hasattr(errors, "error_dict"):
+
+            mapped_errors = {}
+
+            for field, field_errors in errors.error_dict.items():
+
+                target_field = (
+                    field
+                    if field in self.fields
+                    and not self.fields[field].disabled
+                    else NON_FIELD_ERRORS
+                )
+
+                mapped_errors.setdefault(
+                    target_field,
+                    [],
+                ).extend(field_errors)
+
+            errors = ValidationError(
+                mapped_errors,
+            )
+
+        super()._update_errors(errors)
+
+
+# ==========================================================
 # PRIVATE CHAT FORM
 # ==========================================================
 
 
-class PrivateChatForm(forms.ModelForm):
+class PrivateChatForm(
+    MessagingModelValidationMixin,
+    forms.ModelForm,
+):
     """Form for creating private project conversations."""
+
+    # ======================================================
+    # PARTICIPANTS FIELD
+    # ======================================================
 
     participants = forms.ModelMultipleChoiceField(
         queryset=User.objects.none(),
@@ -29,7 +81,12 @@ class PrivateChatForm(forms.ModelForm):
         help_text="Select at least one project member.",
     )
 
+    # ======================================================
+    # FORM CONFIGURATION
+    # ======================================================
+
     class Meta:
+
         model = Chat
 
         fields = (
@@ -38,35 +95,98 @@ class PrivateChatForm(forms.ModelForm):
         )
 
         widgets = {
+
             "name": forms.TextInput(
                 attrs={
-                    "placeholder": "Optional conversation name",
-                }
+                    "placeholder": (
+                        "Optional conversation name"
+                    ),
+                },
             ),
         }
 
+    # ======================================================
+    # INITIALIZATION
+    # ======================================================
+
     def __init__(self, *args, **kwargs):
+
         self.user = kwargs.pop("user")
+
         self.project = kwargs.pop("project")
 
         super().__init__(*args, **kwargs)
+
+        # --------------------------------------------------
+        # CREATION-ONLY FORM
+        # --------------------------------------------------
+
+        if not self.instance._state.adding:
+
+            raise ValueError(
+                "PrivateChatForm can only be used "
+                "to create new conversations."
+            )
+
+        # --------------------------------------------------
+        # PROJECT AUTHORIZATION
+        # --------------------------------------------------
+
+        if not can_create_private_chat(
+            user=self.user,
+            project=self.project,
+        ):
+
+            raise PermissionDenied(
+                "You are not allowed to create "
+                "a private chat in this project."
+            )
+
+        # --------------------------------------------------
+        # PROTECTED MODEL FIELDS
+        # --------------------------------------------------
+
+        self.instance.project = self.project
+
+        self.instance.is_private = True
+
+        # --------------------------------------------------
+        # AUTHORIZED PARTICIPANTS
+        # --------------------------------------------------
 
         self.fields["participants"].queryset = (
             get_chat_assignable_users(
                 user=self.user,
                 project=self.project,
             )
+            .exclude(pk=self.user.pk)
+            .distinct()
+            .order_by("username")
         )
 
-    def clean_name(self):
-        return self.cleaned_data["name"].strip()
+    # ======================================================
+    # PARTICIPANTS VALIDATION
+    # ======================================================
 
     def clean_participants(self):
-        participants = self.cleaned_data["participants"]
+
+        participants = self.cleaned_data[
+            "participants"
+        ]
 
         if not participants.exists():
+
             raise forms.ValidationError(
                 "Select at least one participant."
+            )
+
+        if participants.filter(
+            pk=self.user.pk,
+        ).exists():
+
+            raise forms.ValidationError(
+                "You are automatically included "
+                "in the conversation."
             )
 
         allowed_users = get_chat_assignable_users(
@@ -75,27 +195,46 @@ class PrivateChatForm(forms.ModelForm):
         )
 
         if participants.exclude(
-            pk__in=allowed_users.values("pk")
+            pk__in=allowed_users.values("pk"),
         ).exists():
+
             raise forms.ValidationError(
-                "One or more participants are not available."
+                "One or more participants "
+                "are no longer available."
             )
 
         return participants
 
+    # ======================================================
+    # FORM AUTHORIZATION
+    # ======================================================
+
     def clean(self):
+
         cleaned_data = super().clean()
 
         if not can_create_private_chat(
             user=self.user,
             project=self.project,
         ):
+
             raise forms.ValidationError(
-                "You are not allowed to create a private chat "
-                "in this project."
+                "You are not allowed to create "
+                "a private chat in this project."
             )
 
         return cleaned_data
+
+    # ======================================================
+    # SERVICE-ONLY PERSISTENCE
+    # ======================================================
+
+    def save(self, commit=True):
+
+        raise NotImplementedError(
+            "Private chats must be created through "
+            "the create_private_chat service."
+        )
 
 
 # ==========================================================
@@ -103,10 +242,17 @@ class PrivateChatForm(forms.ModelForm):
 # ==========================================================
 
 
-class MessageForm(forms.ModelForm):
+class MessageForm(
+    MessagingModelValidationMixin,
+    forms.ModelForm,
+):
     """Form for sending messages to authorized conversations."""
 
-    MAX_CONTENT_LENGTH = 5000
+    MAX_CONTENT_LENGTH = Message.MAX_CONTENT_LENGTH
+
+    # ======================================================
+    # CONTENT FIELD
+    # ======================================================
 
     content = forms.CharField(
         label="Message",
@@ -118,43 +264,94 @@ class MessageForm(forms.ModelForm):
                 "rows": 3,
                 "placeholder": "Write a message...",
                 "maxlength": MAX_CONTENT_LENGTH,
-            }
+            },
         ),
     )
 
+    # ======================================================
+    # FORM CONFIGURATION
+    # ======================================================
+
     class Meta:
+
         model = Message
 
         fields = (
             "content",
         )
 
+    # ======================================================
+    # INITIALIZATION
+    # ======================================================
+
     def __init__(self, *args, **kwargs):
+
         self.user = kwargs.pop("user")
+
         self.chat = kwargs.pop("chat")
 
         super().__init__(*args, **kwargs)
 
-    def clean_content(self):
-        content = self.cleaned_data["content"].strip()
+        # --------------------------------------------------
+        # CREATION-ONLY FORM
+        # --------------------------------------------------
 
-        if not content:
-            raise forms.ValidationError(
-                "The message cannot be empty."
+        if not self.instance._state.adding:
+
+            raise ValueError(
+                "MessageForm can only be used "
+                "to create new messages."
             )
 
-        return content
+        # --------------------------------------------------
+        # CHAT AUTHORIZATION
+        # --------------------------------------------------
+
+        if not can_send_message(
+            user=self.user,
+            chat=self.chat,
+        ):
+
+            raise PermissionDenied(
+                "You are not allowed to send messages "
+                "to this conversation."
+            )
+
+        # --------------------------------------------------
+        # PROTECTED MODEL FIELDS
+        # --------------------------------------------------
+
+        self.instance.chat = self.chat
+
+        self.instance.sender = self.user
+
+    # ======================================================
+    # FORM AUTHORIZATION
+    # ======================================================
 
     def clean(self):
+
         cleaned_data = super().clean()
 
         if not can_send_message(
             user=self.user,
             chat=self.chat,
         ):
+
             raise forms.ValidationError(
                 "You are not allowed to send messages "
                 "to this conversation."
             )
 
         return cleaned_data
+
+    # ======================================================
+    # SERVICE-ONLY PERSISTENCE
+    # ======================================================
+
+    def save(self, commit=True):
+
+        raise NotImplementedError(
+            "Messages must be created through "
+            "the send_message service."
+        )

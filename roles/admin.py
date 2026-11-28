@@ -6,11 +6,20 @@ from .models import Role
 from .forms import RoleForm
 
 
+# ==========================================================
+# ROLE ADMINISTRATION
+# ==========================================================
+
+
 @admin.register(Role)
 class RoleAdmin(SuperuserModelAdmin):
 
     model = Role
     form = RoleForm
+
+    # ======================================================
+    # LIST CONFIGURATION
+    # ======================================================
 
     list_display = (
         "code",
@@ -32,12 +41,43 @@ class RoleAdmin(SuperuserModelAdmin):
         "description",
     )
 
+    ordering = ("name",)
+
+    # ======================================================
+    # READ-ONLY FIELDS
+    # ======================================================
+
     readonly_fields = (
         "created_at",
         "updated_at",
     )
 
-    ordering = ("name",)
+    # ======================================================
+    # FIELDSETS
+    # ======================================================
+
+    fieldsets = (
+        (
+            "Role Information",
+            {
+                "fields": (
+                    "code",
+                    "name",
+                    "description",
+                    "is_active",
+                ),
+            },
+        ),
+        (
+            "Audit Information",
+            {
+                "fields": (
+                    "created_at",
+                    "updated_at",
+                ),
+            },
+        ),
+    )
 
     # ======================================================
     # DISPLAY METHODS
@@ -58,24 +98,22 @@ class RoleAdmin(SuperuserModelAdmin):
     def has_change_permission(self, request, obj=None):
 
         if not super().has_change_permission(request, obj):
+
             return False
 
-        if obj is not None and obj.is_reserved:
-            return False
-
-        return True
+        return obj is None or not obj.is_reserved
 
     def has_delete_permission(self, request, obj=None):
 
         if not super().has_delete_permission(request, obj):
+
             return False
 
-        if obj is not None:
+        if obj is None:
 
-            if obj.is_reserved:
-                return False
+            return True
 
-            if obj.assignments.exists():
-                return False
-
-        return True
+        return (
+            not obj.is_reserved
+            and not obj.assignments.exists()
+        )

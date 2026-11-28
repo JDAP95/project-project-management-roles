@@ -2,13 +2,22 @@ from django.contrib import admin
 
 from core.admin_mixins import ReadOnlyModelAdmin
 
-from tasks.models import Task
+from .models import Task
+
+
+# ==========================================================
+# TASK ADMINISTRATION
+# ==========================================================
 
 
 @admin.register(Task)
 class TaskAdmin(ReadOnlyModelAdmin):
 
     model = Task
+
+    # ======================================================
+    # LIST CONFIGURATION
+    # ======================================================
 
     list_display = (
         "title",
@@ -43,13 +52,23 @@ class TaskAdmin(ReadOnlyModelAdmin):
         "created_by__username",
     )
 
-    ordering = ("-created_at",)
+    ordering = (
+        "-created_at",
+    )
+
+    # ======================================================
+    # QUERY OPTIMIZATION
+    # ======================================================
 
     list_select_related = (
         "project",
         "assigned_to",
         "created_by",
     )
+
+    # ======================================================
+    # READ-ONLY FIELDS
+    # ======================================================
 
     readonly_fields = (
         "title",
@@ -67,6 +86,10 @@ class TaskAdmin(ReadOnlyModelAdmin):
         "created_at",
         "updated_at",
     )
+
+    # ======================================================
+    # FIELDSETS
+    # ======================================================
 
     fieldsets = (
         (

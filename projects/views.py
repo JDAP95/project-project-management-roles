@@ -21,7 +21,12 @@ from core.permissions import (
 from messaging.services import get_or_create_public_chat
 from django.urls import reverse_lazy
 from django.db.models import Avg
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.shortcuts import get_object_or_404
+from django.http import HttpResponseRedirect
+from users.models import User
 from datetime import timedelta
 from math import ceil
 
@@ -83,59 +88,130 @@ class ProjectDetail(ProjectAccessMixin, DetailView):
         return context
 
 
-class ProjectCreate(ManagerRequiredMixin, CreateView):
+class ProjectPersistenceMixin:
     http_method_names = ["get", "post", "head", "options"]
+
+    def get_current_manager(self):
+        user = User.objects.filter(pk=self.request.user.pk).first()
+        if not can_manage_projects(user):
+            raise PermissionDenied("You are not allowed to manage projects.")
+        return user
+
+    def get_current_project(self, user):
+        return get_object_or_404(
+            Project.objects.select_for_update().filter(
+                pk__in=get_manageable_projects(
+                    user=user, queryset=Project.objects.all(),
+                ).values("pk")
+            ),
+            pk=self.object.pk,
+        )
+
+    def add_validation_errors(self, form, error):
+        if hasattr(error, "error_dict"):
+            for field, errors in error.error_dict.items():
+                for item in errors:
+                    form.add_error(field if field in form.fields else None, item)
+        else:
+            form.add_error(None, error)
+
+    def add_integrity_error(self, form):
+        form.add_error(None, "The operation could not be completed because of a data integrity conflict.")
+
+
+class ProjectCreate(ManagerRequiredMixin, ProjectPersistenceMixin, CreateView):
     model = Project
     form_class = ProjectForm
     template_name = "projects/project_form.html"
     success_url = reverse_lazy("projects:list")
 
-    @transaction.atomic
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
     def form_valid(self, form):
-        manager_role = Role.objects.filter(
-            code=Role.MANAGER_CODE,
-            is_active=True,
-        ).first()
+        try:
+            with transaction.atomic():
+                user = self.get_current_manager()
+                manager_role = Role.objects.filter(
+                    code=Role.MANAGER_CODE, is_active=True,
+                ).first()
+                if manager_role is None:
+                    raise ValidationError(f"The {Role.MANAGER_CODE} role is unavailable.")
 
-        if manager_role is None:
-            form.add_error(
-                None,
-                f"The {Role.MANAGER_CODE} role is unavailable."
-            )
+                project = form.save(commit=False)
+                project.created_by = user
+                project.full_clean()
+                project.save()
+                form.save_m2m()
 
-            return self.form_invalid(form)
+                Assignment.objects.create(user=user, project=project, role=manager_role)
+                get_or_create_public_chat(project=project)
 
-        form.instance.created_by = self.request.user
+            self.object = project
+            return HttpResponseRedirect(self.get_success_url())
+        except ValidationError as error:
+            self.add_validation_errors(form, error)
+        except IntegrityError:
+            self.add_integrity_error(form)
 
-        response = super().form_valid(form)
-
-        Assignment.objects.create(
-            user=self.request.user,
-            project=self.object,
-            role=manager_role,
-        )
-
-        get_or_create_public_chat(
-            project=self.object,
-        )
-
-        return response
+        # A rollback does not restore the Python instance's primary key/state.
+        form.instance = Project(created_by=self.request.user)
+        self.object = None
+        return self.form_invalid(form)
 
 
-class ProjectUpdate(ProjectManagementMixin, UpdateView):
-    http_method_names = ["get", "post", "head", "options"]
+class ProjectUpdate(ProjectManagementMixin, ProjectPersistenceMixin, UpdateView):
     model = Project
     form_class = ProjectForm
     template_name = "projects/project_form.html"
     success_url = reverse_lazy("projects:list")
 
+    def form_valid(self, form):
+        fields = (
+            "name", "description", "status", "start_date", "end_date",
+            "estimated_hours", "actual_hours", "progress",
+        )
+        try:
+            with transaction.atomic():
+                user = self.get_current_manager()
+                project = self.get_current_project(user)
+                for field in fields:
+                    setattr(project, field, form.cleaned_data[field])
+                project.full_clean()
+                project.save(update_fields=[*fields, "updated_at"])
+            self.object = project
+            form.instance = project
+            return HttpResponseRedirect(self.get_success_url())
+        except ValidationError as error:
+            self.add_validation_errors(form, error)
+        except IntegrityError:
+            self.add_integrity_error(form)
+        return self.form_invalid(form)
 
-class ProjectDelete(ProjectManagementMixin, DeleteView):
-    http_method_names = ["get", "post", "head", "options"]
+
+class ProjectDelete(ProjectManagementMixin, ProjectPersistenceMixin, DeleteView):
     model = Project
     template_name = "projects/project_delete.html"
     success_url = reverse_lazy("projects:list")
 
+    def form_valid(self, form):
+        try:
+            with transaction.atomic():
+                user = self.get_current_manager()
+                self.object = self.get_current_project(user)
+                success_url = self.get_success_url()
+                self.object.delete()
+            return HttpResponseRedirect(success_url)
+        except ProtectedError:
+            form.add_error(None, "This project is referenced by protected records.")
+        except ValidationError as error:
+            self.add_validation_errors(form, error)
+        except IntegrityError:
+            self.add_integrity_error(form)
+        self.object = get_object_or_404(self.get_queryset(), pk=self.kwargs[self.pk_url_kwarg])
+        return self.form_invalid(form)
 
 
 class ProjectDashboard(ProjectAccessMixin, DetailView):
@@ -491,7 +567,7 @@ class GlobalDashboard(ActiveUserRequiredMixin, TemplateView):
         ).distinct().order_by("name")
 
         if status_filter:
-            valid_statuses = {value for value, _ in Project._meta.get_field("status").flatchoices}
+            valid_statuses = Project.Status.values
             projects = (
                 projects.filter(status=status_filter)
                 if status_filter in valid_statuses else projects.none()
@@ -558,7 +634,7 @@ class GlobalDashboard(ActiveUserRequiredMixin, TemplateView):
         # Ordenar por riesgo (overdue y progreso)
         portfolio_data_sorted = sorted(
             portfolio_data,
-            key=lambda x: (x["overdue_tasks"], x["progress"]),
+            key=lambda x: (x["overdue_tasks"], -x["progress"]),
             reverse=True
         )
 

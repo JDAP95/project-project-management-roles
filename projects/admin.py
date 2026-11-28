@@ -2,8 +2,13 @@ from django.contrib import admin
 
 from core.admin_mixins import SuperuserModelAdmin
 
-from projects.models import Project
-from projects.forms import ProjectForm
+from .models import Project
+from .forms import ProjectForm
+
+
+# ==========================================================
+# PROJECT ADMINISTRATION
+# ==========================================================
 
 
 @admin.register(Project)
@@ -11,6 +16,10 @@ class ProjectAdmin(SuperuserModelAdmin):
 
     model = Project
     form = ProjectForm
+
+    # ======================================================
+    # LIST CONFIGURATION
+    # ======================================================
 
     list_display = (
         "name",
@@ -41,13 +50,27 @@ class ProjectAdmin(SuperuserModelAdmin):
 
     ordering = ("-created_at",)
 
-    list_select_related = ("created_by",)
+    # ======================================================
+    # QUERY OPTIMIZATION
+    # ======================================================
+
+    list_select_related = (
+        "created_by",
+    )
+
+    # ======================================================
+    # READ-ONLY FIELDS
+    # ======================================================
 
     readonly_fields = (
         "created_by",
         "created_at",
         "updated_at",
     )
+
+    # ======================================================
+    # FIELDSETS
+    # ======================================================
 
     fieldsets = (
         (

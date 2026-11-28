@@ -1,10 +1,20 @@
 from django import forms
 
+from django.core.exceptions import (
+    PermissionDenied,
+    ValidationError,
+    NON_FIELD_ERRORS,
+)
+
 from .models import Task
+
+from .services import update_task_lifecycle
+
 from users.models import User
 from projects.models import Project
 
 from core.permissions import (
+    can_manage_projects,
     get_manageable_projects,
     get_manageable_tasks,
     get_updatable_tasks,
@@ -13,17 +23,81 @@ from core.permissions import (
 
 
 # ==========================================================
+# TASK MODEL VALIDATION MIXIN
+# ==========================================================
+
+
+class TaskModelValidationMixin:
+
+    # ======================================================
+    # LIFECYCLE PREPARATION
+    # ======================================================
+
+    def _post_clean(self):
+
+        status = self.cleaned_data.get("status")
+
+        if not self.errors and status in Task.Status.values:
+
+            self.instance.status = status
+
+            update_task_lifecycle(
+                self.instance,
+            )
+
+        super()._post_clean()
+
+    # ======================================================
+    # MODEL VALIDATION ERRORS
+    # ======================================================
+
+    def _update_errors(self, errors):
+
+        if hasattr(errors, "error_dict"):
+
+            mapped_errors = {}
+
+            for field, field_errors in errors.error_dict.items():
+
+                target_field = (
+                    field
+                    if field in self.fields
+                    and not self.fields[field].disabled
+                    else NON_FIELD_ERRORS
+                )
+
+                mapped_errors.setdefault(
+                    target_field,
+                    [],
+                ).extend(field_errors)
+
+            errors = ValidationError(
+                mapped_errors,
+            )
+
+        super()._update_errors(errors)
+
+
+# ==========================================================
 # TASK MANAGEMENT FORM
 # ==========================================================
 
 
-class TaskForm(forms.ModelForm):
+class TaskForm(
+    TaskModelValidationMixin,
+    forms.ModelForm,
+):
     """Allows authorized managers to create and manage tasks."""
 
+    # ======================================================
+    # FORM CONFIGURATION
+    # ======================================================
+
     class Meta:
+
         model = Task
 
-        fields = [
+        fields = (
             "title",
             "description",
             "project",
@@ -33,144 +107,282 @@ class TaskForm(forms.ModelForm):
             "actual_hours",
             "due_date",
             "assigned_to",
-        ]
+        )
 
         widgets = {
+
             "description": forms.Textarea(
-                attrs={"rows": 4}
+                attrs={"rows": 4},
             ),
+
             "estimated_hours": forms.NumberInput(
-                attrs={"min": 0, "step": "any"}
+                attrs={
+                    "min": 0,
+                    "step": "any",
+                },
             ),
+
             "actual_hours": forms.NumberInput(
-                attrs={"min": 0, "step": "any"}
+                attrs={
+                    "min": 0,
+                    "step": "any",
+                },
             ),
+
             "due_date": forms.DateInput(
                 format="%Y-%m-%d",
                 attrs={"type": "date"},
             ),
         }
 
+    # ======================================================
+    # INITIALIZATION
+    # ======================================================
+
     def __init__(self, *args, **kwargs):
 
         self.current_user = kwargs.pop("user")
+
         self.project = kwargs.pop("project")
 
         super().__init__(*args, **kwargs)
 
-        self.is_update = self.instance.pk is not None
+        self.is_update = not self.instance._state.adding
 
-        # Protect the project during creation and update.
-        self.fields["project"].queryset = get_manageable_projects(
+        # --------------------------------------------------
+        # ACCOUNT AUTHORIZATION
+        # --------------------------------------------------
+
+        if not can_manage_projects(self.current_user):
+
+            raise PermissionDenied(
+                "You are not allowed to manage tasks."
+            )
+
+        # --------------------------------------------------
+        # PROJECT AUTHORIZATION
+        # --------------------------------------------------
+
+        manageable_projects = get_manageable_projects(
             user=self.current_user,
-            queryset=Project.objects.filter(pk=self.project.pk),
+            queryset=Project.objects.filter(
+                pk=self.project.pk,
+            ),
         )
 
-        self.fields["project"].initial = self.project
+        if not manageable_projects.exists():
+
+            raise PermissionDenied(
+                "You are not allowed to manage this project."
+            )
+
+        # --------------------------------------------------
+        # EXISTING TASK AUTHORIZATION
+        # --------------------------------------------------
+
+        if self.is_update:
+
+            if self.instance.project_id != self.project.pk:
+
+                raise PermissionDenied(
+                    "The task does not belong "
+                    "to this project."
+                )
+
+            can_manage_task = get_manageable_tasks(
+                user=self.current_user,
+                queryset=Task.objects.filter(
+                    pk=self.instance.pk,
+                ),
+            ).exists()
+
+            if not can_manage_task:
+
+                raise PermissionDenied(
+                    "You are not allowed to manage this task."
+                )
+
+        # --------------------------------------------------
+        # NEW TASK INITIALIZATION
+        # --------------------------------------------------
+
+        else:
+
+            self.instance.project = self.project
+
+            self.instance.created_by = self.current_user
+
+        # --------------------------------------------------
+        # IMMUTABLE PROJECT FIELD
+        # --------------------------------------------------
+
+        self.fields["project"].queryset = (
+            manageable_projects
+        )
+
+        self.fields["project"].initial = (
+            self.project.pk
+        )
+
+        self.initial["project"] = self.project.pk
+
         self.fields["project"].disabled = True
+
         self.fields["project"].help_text = (
             "The project cannot be modified."
         )
 
-        # Allow only authorized and active project members.
+        # --------------------------------------------------
+        # ASSIGNABLE PROJECT MEMBERS
+        # --------------------------------------------------
+
         assignable_users = get_task_assignable_users(
             user=self.current_user,
             project=self.project,
         )
 
-        self.fields["assigned_to"].queryset = assignable_users
+        # Preserve the existing assignee even if they
+        # are no longer eligible for new assignments.
+
+        if self.is_update and self.instance.assigned_to_id:
+
+            assignable_users = User.objects.filter(
+
+                pk__in=assignable_users.values("pk"),
+
+            ) | User.objects.filter(
+
+                pk=self.instance.assigned_to_id,
+
+            )
+
+        self.fields["assigned_to"].queryset = (
+            assignable_users
+            .distinct()
+            .order_by("username")
+        )
+
         self.fields["assigned_to"].required = False
-        self.fields["assigned_to"].empty_label = "Unassigned"
+
+        self.fields["assigned_to"].empty_label = (
+            "Unassigned"
+        )
+
         self.fields["assigned_to"].help_text = (
             "Select an active member of this project "
             "or leave the task unassigned."
         )
 
-        # Preserve an existing assignee even if they are
-        # no longer eligible to receive new tasks.
-        if self.is_update and self.instance.assigned_to_id:
-            self.fields["assigned_to"].queryset = (
-                User.objects.filter(pk=self.instance.assigned_to_id).distinct()
-                | assignable_users
-            ).distinct().order_by("username")
-
-    def clean_title(self):
-
-        title = self.cleaned_data["title"].strip()
-
-        if not title:
-            raise forms.ValidationError(
-                "The task title cannot be empty."
-            )
-
-        return title
+    # ======================================================
+    # PROJECT VALIDATION
+    # ======================================================
 
     def clean_project(self):
 
         project = self.cleaned_data["project"]
 
         if project.pk != self.project.pk:
+
             raise forms.ValidationError(
                 "The task project cannot be modified."
             )
 
-        if self.is_update and project.pk != self.instance.project_id:
+        if (
+            self.is_update
+            and project.pk != self.instance.project_id
+        ):
+
             raise forms.ValidationError(
-                "An existing task cannot be moved to another project."
+                "An existing task cannot be moved "
+                "to another project."
             )
 
         return project
 
+    # ======================================================
+    # ASSIGNED USER VALIDATION
+    # ======================================================
+
     def clean_assigned_to(self):
 
-        assigned_user = self.cleaned_data.get("assigned_to")
+        assigned_user = self.cleaned_data.get(
+            "assigned_to",
+        )
 
         if assigned_user is None:
+
             return None
 
-        # Allow the current assignee to remain unchanged.
+        # Preserve the current assignee.
+
         if (
             self.is_update
-            and assigned_user.pk == self.instance.assigned_to_id
+            and assigned_user.pk
+            == self.instance.assigned_to_id
         ):
+
             return assigned_user
+
+        # Validate new assignments.
 
         can_assign_user = get_task_assignable_users(
             user=self.current_user,
             project=self.project,
-        ).filter(pk=assigned_user.pk).exists()
+        ).filter(
+            pk=assigned_user.pk,
+        ).exists()
 
         if not can_assign_user:
+
             raise forms.ValidationError(
                 "This user cannot be assigned to this task."
             )
 
         return assigned_user
 
+    # ======================================================
+    # FORM AUTHORIZATION
+    # ======================================================
+
     def clean(self):
 
         cleaned_data = super().clean()
 
+        if not can_manage_projects(self.current_user):
+
+            raise forms.ValidationError(
+                "You are not allowed to manage tasks."
+            )
+
         can_manage_project = get_manageable_projects(
             user=self.current_user,
-            queryset=Project.objects.filter(pk=self.project.pk),
+            queryset=Project.objects.filter(
+                pk=self.project.pk,
+            ),
         ).exists()
 
         if not can_manage_project:
+
             raise forms.ValidationError(
-                "You do not have permission to manage this project."
+                "You do not have permission "
+                "to manage this project."
             )
 
         if self.is_update:
 
             can_manage_task = get_manageable_tasks(
                 user=self.current_user,
-                queryset=Task.objects.filter(pk=self.instance.pk),
+                queryset=Task.objects.filter(
+                    pk=self.instance.pk,
+                    project_id=self.project.pk,
+                ),
             ).exists()
 
             if not can_manage_task:
+
                 raise forms.ValidationError(
-                    "You do not have permission to manage this task."
+                    "You do not have permission "
+                    "to manage this task."
                 )
 
         return cleaned_data
@@ -181,31 +393,50 @@ class TaskForm(forms.ModelForm):
 # ==========================================================
 
 
-class TaskProgressForm(forms.ModelForm):
+class TaskProgressForm(
+    TaskModelValidationMixin,
+    forms.ModelForm,
+):
     """Allows authorized users to update task progress."""
 
+    # ======================================================
+    # FORM CONFIGURATION
+    # ======================================================
+
     class Meta:
+
         model = Task
 
-        fields = [
+        fields = (
             "status",
             "actual_hours",
-        ]
+        )
 
         widgets = {
+
             "actual_hours": forms.NumberInput(
-                attrs={"min": 0, "step": "any"}
+                attrs={
+                    "min": 0,
+                    "step": "any",
+                },
             ),
         }
 
         help_texts = {
+
             "status": (
                 "Update the current status of your task."
             ),
+
             "actual_hours": (
-                "Enter the total hours spent working on this task."
+                "Enter the total hours spent "
+                "working on this task."
             ),
         }
+
+    # ======================================================
+    # INITIALIZATION
+    # ======================================================
 
     def __init__(self, *args, **kwargs):
 
@@ -213,24 +444,49 @@ class TaskProgressForm(forms.ModelForm):
 
         super().__init__(*args, **kwargs)
 
-    def clean(self):
+        if (
+            self.instance._state.adding
+            or self.instance.pk is None
+        ):
 
-        cleaned_data = super().clean()
-
-        if self.instance.pk is None:
-            raise forms.ValidationError(
-                "Task progress can only be updated "
-                "for existing tasks."
+            raise ValueError(
+                "TaskProgressForm requires "
+                "an existing task."
             )
 
         can_update_task = get_updatable_tasks(
             user=self.current_user,
-            queryset=Task.objects.filter(pk=self.instance.pk),
+            queryset=Task.objects.filter(
+                pk=self.instance.pk,
+            ),
         ).exists()
 
         if not can_update_task:
+
+            raise PermissionDenied(
+                "You are not allowed to update this task."
+            )
+
+    # ======================================================
+    # FORM AUTHORIZATION
+    # ======================================================
+
+    def clean(self):
+
+        cleaned_data = super().clean()
+
+        can_update_task = get_updatable_tasks(
+            user=self.current_user,
+            queryset=Task.objects.filter(
+                pk=self.instance.pk,
+            ),
+        ).exists()
+
+        if not can_update_task:
+
             raise forms.ValidationError(
-                "You do not have permission to update this task."
+                "You do not have permission "
+                "to update this task."
             )
 
         return cleaned_data

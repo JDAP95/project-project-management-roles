@@ -10,9 +10,17 @@ from django.views.generic import (
 )
 
 from django.views.generic.detail import SingleObjectMixin
+
+from django.core.exceptions import ValidationError
+
 from django.http import HttpResponseBadRequest
+
 from django.urls import reverse_lazy
-from django.shortcuts import redirect
+
+from django.shortcuts import redirect, get_object_or_404
+
+from django.db import IntegrityError, transaction
+
 from django.db.models import Sum, Q, Count
 
 from .models import User
@@ -44,30 +52,99 @@ from core.permissions import (
 
 
 # ==========================================================
+# USER FORM PERSISTENCE
+# ==========================================================
+
+
+class UserFormPersistenceMixin:
+
+    http_method_names = [
+        "get",
+        "post",
+        "head",
+        "options",
+    ]
+
+    def form_valid(self, form):
+
+        try:
+
+            with transaction.atomic():
+
+                return super().form_valid(form)
+
+        except ValidationError as error:
+
+            if hasattr(error, "error_dict"):
+
+                for field, field_errors in error.error_dict.items():
+
+                    target_field = (
+                        field
+                        if field in form.fields
+                        else None
+                    )
+
+                    for field_error in field_errors:
+
+                        form.add_error(
+                            target_field,
+                            field_error,
+                        )
+
+            else:
+
+                form.add_error(None, error)
+
+        except IntegrityError:
+
+            form.add_error(
+                None,
+                "The account could not be saved because "
+                "of a data integrity conflict. "
+                "Please review the information and try again.",
+            )
+
+        return self.form_invalid(form)
+
+
+# ==========================================================
 # AUTHENTICATION
 # ==========================================================
 
 
 class UserLogin(LoginView):
+
     template_name = "users/login.html"
     authentication_form = LoginForm
     next_page = reverse_lazy("projects:list")
 
 
-class UserRegister(CreateView):
+class UserRegister(
+    UserFormPersistenceMixin,
+    CreateView,
+):
+
     model = User
     template_name = "users/register.html"
     form_class = RegisterForm
     success_url = reverse_lazy("users:login")
 
     def dispatch(self, request, *args, **kwargs):
+
         if is_active_authenticated_user(request.user):
+
             return redirect("users:user-dashboard")
 
-        return super().dispatch(request, *args, **kwargs)
+        return super().dispatch(
+            request,
+            *args,
+            **kwargs,
+        )
 
 
 class UserLogout(LogoutView):
+
     next_page = reverse_lazy("users:login")
 
     http_method_names = [
@@ -81,13 +158,19 @@ class UserLogout(LogoutView):
 # ==========================================================
 
 
-class UserCreate(ManagerRequiredMixin, CreateView):
+class UserCreate(
+    ManagerRequiredMixin,
+    UserFormPersistenceMixin,
+    CreateView,
+):
+
     model = User
     template_name = "users/user_form.html"
     form_class = MemberCreationForm
     success_url = reverse_lazy("users:list")
 
     def get_form_kwargs(self):
+
         kwargs = super().get_form_kwargs()
 
         kwargs["manager"] = self.request.user
@@ -95,14 +178,49 @@ class UserCreate(ManagerRequiredMixin, CreateView):
         return kwargs
 
 
-class UserUpdate(MemberManagementMixin, UpdateView):
+class UserUpdate(
+    MemberManagementMixin,
+    UserFormPersistenceMixin,
+    UpdateView,
+):
+
     model = User
     template_name = "users/user_form.html"
     form_class = MemberUpdateForm
     success_url = reverse_lazy("users:list")
 
+    def form_valid(self, form):
 
-class UserList(MemberManagementMixin, ListView):
+        with transaction.atomic():
+
+            current_member = get_object_or_404(
+                self.get_queryset().select_for_update(),
+                pk=self.object.pk,
+            )
+
+            current_member.username = (
+                form.cleaned_data["username"]
+            )
+
+            current_member.email = (
+                form.cleaned_data["email"]
+            )
+
+            current_member.job_title = (
+                form.cleaned_data["job_title"]
+            )
+
+            self.object = current_member
+            form.instance = current_member
+
+            return super().form_valid(form)
+
+
+class UserList(
+    MemberManagementMixin,
+    ListView,
+):
+
     model = User
     template_name = "users/user_list.html"
     context_object_name = "members"
@@ -120,6 +238,7 @@ class UserStatusUpdate(
     SingleObjectMixin,
     View,
 ):
+
     model = User
 
     http_method_names = [
@@ -128,11 +247,13 @@ class UserStatusUpdate(
     ]
 
     def post(self, request, *args, **kwargs):
+
         member = self.get_object()
 
         action = request.POST.get("action")
 
         if action not in ("activate", "deactivate"):
+
             return HttpResponseBadRequest(
                 "Invalid action."
             )
@@ -141,21 +262,30 @@ class UserStatusUpdate(
             action == "deactivate"
             and member.pk == request.user.pk
         ):
+
             return HttpResponseBadRequest(
                 "You cannot deactivate your own account."
             )
 
         new_status = action == "activate"
 
-        if member.is_active != new_status:
-            member.is_active = new_status
+        with transaction.atomic():
 
-            member.save(
-                update_fields=[
-                    "is_active",
-                    "updated_at",
-                ],
+            current_member = get_object_or_404(
+                self.get_queryset().select_for_update(),
+                pk=member.pk,
             )
+
+            if current_member.is_active != new_status:
+
+                current_member.is_active = new_status
+
+                current_member.save(
+                    update_fields=[
+                        "is_active",
+                        "updated_at",
+                    ],
+                )
 
         return redirect("users:list")
 
@@ -170,6 +300,7 @@ class UserPasswordUpdate(
     SingleObjectMixin,
     FormView,
 ):
+
     model = User
     template_name = "users/user_password_form.html"
     form_class = MemberPasswordForm
@@ -183,6 +314,7 @@ class UserPasswordUpdate(
     ]
 
     def get_form_kwargs(self):
+
         kwargs = super().get_form_kwargs()
 
         self.object = self.get_object()
@@ -192,7 +324,44 @@ class UserPasswordUpdate(
         return kwargs
 
     def form_valid(self, form):
-        form.save()
+
+        try:
+
+            with transaction.atomic():
+
+                current_member = get_object_or_404(
+                    self.get_queryset().select_for_update(),
+                    pk=self.object.pk,
+                )
+
+                form.user = current_member
+
+                member = form.save(commit=False)
+
+                member.save(
+                    update_fields=[
+                        "password",
+                        "updated_at",
+                    ],
+                )
+
+                self.object = member
+
+        except ValidationError as error:
+
+            form.add_error(None, error)
+
+            return self.form_invalid(form)
+
+        except IntegrityError:
+
+            form.add_error(
+                None,
+                "The password could not be updated "
+                "because of a data integrity conflict.",
+            )
+
+            return self.form_invalid(form)
 
         return super().form_valid(form)
 
@@ -206,20 +375,28 @@ class UserDashboard(
     ActiveUserRequiredMixin,
     TemplateView,
 ):
+
     template_name = "users/dashboard.html"
 
     def get_context_data(self, **kwargs):
+
         context = super().get_context_data(**kwargs)
 
         user = self.request.user
 
-        # Accessible projects
+        # ==================================================
+        # ACCESSIBLE PROJECTS
+        # ==================================================
+
         projects = get_accessible_projects(
             user=user,
             queryset=Project.objects.all(),
         )
 
-        # Personal tasks within accessible projects
+        # ==================================================
+        # PERSONAL TASKS
+        # ==================================================
+
         tasks = get_accessible_tasks(
             user=user,
             queryset=Task.objects.filter(
@@ -227,28 +404,40 @@ class UserDashboard(
             ),
         )
 
-        # Task KPIs
+        # ==================================================
+        # TASK KPIs
+        # ==================================================
+
         task_stats = tasks.aggregate(
+
             total_tasks=Count("pk"),
 
             completed_tasks=Count(
                 "pk",
-                filter=Q(status=Task.Status.DONE),
+                filter=Q(
+                    status=Task.Status.DONE,
+                ),
             ),
 
             in_progress_tasks=Count(
                 "pk",
-                filter=Q(status=Task.Status.IN_PROGRESS),
+                filter=Q(
+                    status=Task.Status.IN_PROGRESS,
+                ),
             ),
 
             pending_tasks=Count(
                 "pk",
-                filter=Q(status=Task.Status.TODO),
+                filter=Q(
+                    status=Task.Status.TODO,
+                ),
             ),
 
             blocked_tasks=Count(
                 "pk",
-                filter=Q(status=Task.Status.BLOCKED),
+                filter=Q(
+                    status=Task.Status.BLOCKED,
+                ),
             ),
 
             total_hours=Sum(
@@ -259,10 +448,16 @@ class UserDashboard(
 
         context.update(task_stats)
 
-        # Project KPIs
+        # ==================================================
+        # PROJECT KPIs
+        # ==================================================
+
         context["total_projects"] = projects.count()
 
-        # Personal completion rate
+        # ==================================================
+        # PERSONAL COMPLETION RATE
+        # ==================================================
+
         context["completion_rate"] = (
             round(
                 task_stats["completed_tasks"]
@@ -273,7 +468,10 @@ class UserDashboard(
             else 0
         )
 
-        # Recent personal tasks
+        # ==================================================
+        # RECENT PERSONAL TASKS
+        # ==================================================
+
         context["tasks"] = list(
             tasks.select_related(
                 "project",
@@ -285,7 +483,10 @@ class UserDashboard(
             )[:5]
         )
 
-        # Recent accessible projects
+        # ==================================================
+        # RECENT ACCESSIBLE PROJECTS
+        # ==================================================
+
         context["projects"] = projects.select_related(
             "created_by",
         ).order_by(
@@ -293,7 +494,10 @@ class UserDashboard(
             "-pk",
         )[:5]
 
-        # Permissions for displayed tasks
+        # ==================================================
+        # TASK PERMISSIONS
+        # ==================================================
+
         displayed_tasks = Task.objects.filter(
             pk__in=[
                 task.pk

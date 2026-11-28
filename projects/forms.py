@@ -1,13 +1,32 @@
 from django import forms
+
+from django.core.exceptions import (
+    PermissionDenied,
+    ValidationError,
+    NON_FIELD_ERRORS,
+)
+
+from core.permissions import can_manage_projects
+
 from .models import Project
+
+
+# ==========================================================
+# PROJECT FORM
+# ==========================================================
 
 
 class ProjectForm(forms.ModelForm):
 
+    # ======================================================
+    # FORM CONFIGURATION
+    # ======================================================
+
     class Meta:
+
         model = Project
 
-        fields = [
+        fields = (
             "name",
             "description",
             "status",
@@ -16,11 +35,11 @@ class ProjectForm(forms.ModelForm):
             "estimated_hours",
             "actual_hours",
             "progress",
-        ]
+        )
 
         widgets = {
             "description": forms.Textarea(
-                attrs={"rows": 4}
+                attrs={"rows": 4},
             ),
             "start_date": forms.DateInput(
                 format="%Y-%m-%d",
@@ -31,66 +50,68 @@ class ProjectForm(forms.ModelForm):
                 attrs={"type": "date"},
             ),
             "estimated_hours": forms.NumberInput(
-                attrs={"min": 0}
+                attrs={"min": 0},
             ),
             "actual_hours": forms.NumberInput(
-                attrs={"min": 0}
+                attrs={"min": 0},
             ),
             "progress": forms.NumberInput(
-                attrs={"min": 0, "max": 100}
+                attrs={
+                    "min": 0,
+                    "max": 100,
+                },
             ),
         }
 
-    def clean_name(self):
-        name = self.cleaned_data["name"].strip()
+    # ======================================================
+    # INITIALIZATION
+    # ======================================================
 
-        if not name:
-            raise forms.ValidationError(
-                "The project name cannot be empty."
-            )
+    def __init__(self, *args, **kwargs):
 
-        return name
+        self.user = kwargs.pop("user", None)
 
-    def clean_estimated_hours(self):
-        estimated_hours = self.cleaned_data["estimated_hours"]
+        super().__init__(*args, **kwargs)
 
-        if estimated_hours is not None and estimated_hours < 0:
-            raise forms.ValidationError(
-                "Estimated hours cannot be negative."
-            )
+        if self.instance._state.adding:
 
-        return estimated_hours
+            if not can_manage_projects(self.user):
 
-    def clean_actual_hours(self):
-        actual_hours = self.cleaned_data["actual_hours"]
+                raise PermissionDenied(
+                    "You are not allowed to create projects."
+                )
 
-        if actual_hours is not None and actual_hours < 0:
-            raise forms.ValidationError(
-                "Actual hours cannot be negative."
-            )
+            if self.user.pk is None:
 
-        return actual_hours
+                raise PermissionDenied(
+                    "The project owner must be a saved user."
+                )
 
-    def clean_progress(self):
-        progress = self.cleaned_data["progress"]
+            self.instance.created_by = self.user
 
-        if progress is not None and not 0 <= progress <= 100:
-            raise forms.ValidationError(
-                "Progress must be between 0 and 100."
-            )
+    # ======================================================
+    # MODEL VALIDATION ERRORS
+    # ======================================================
 
-        return progress
+    def _update_errors(self, errors):
 
-    def clean(self):
-        cleaned_data = super().clean()
+        if hasattr(errors, "error_dict"):
 
-        start_date = cleaned_data.get("start_date")
-        end_date = cleaned_data.get("end_date")
+            mapped_errors = {}
 
-        if start_date and end_date and end_date < start_date:
-            self.add_error(
-                "end_date",
-                "The end date cannot be earlier than the start date.",
-            )
+            for field, field_errors in errors.error_dict.items():
 
-        return cleaned_data
+                target_field = (
+                    field
+                    if field in self.fields
+                    else NON_FIELD_ERRORS
+                )
+
+                mapped_errors.setdefault(
+                    target_field,
+                    [],
+                ).extend(field_errors)
+
+            errors = ValidationError(mapped_errors)
+
+        super()._update_errors(errors)

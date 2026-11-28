@@ -1,5 +1,17 @@
-from django.core.exceptions import ValidationError
-from django.shortcuts import get_object_or_404, redirect
+import logging
+
+from django.core.exceptions import (
+    PermissionDenied,
+    ValidationError,
+)
+
+from django.db import IntegrityError
+
+from django.shortcuts import (
+    get_object_or_404,
+    redirect,
+)
+
 from django.utils.functional import cached_property
 
 from django.views.generic import (
@@ -14,6 +26,7 @@ from core.mixins import (
 )
 
 from core.permissions import (
+    is_active_authenticated_user,
     get_accessible_projects,
     get_accessible_chats,
     get_accessible_messages,
@@ -25,7 +38,11 @@ from projects.models import Project
 from users.models import User
 
 from .models import Chat, Message
-from .forms import PrivateChatForm, MessageForm
+
+from .forms import (
+    PrivateChatForm,
+    MessageForm,
+)
 
 from .services import (
     create_private_chat,
@@ -33,6 +50,96 @@ from .services import (
     mark_chat_as_read,
     get_unread_messages,
 )
+
+
+logger = logging.getLogger(__name__)
+
+
+# ==========================================================
+# MESSAGING PERSISTENCE MIXIN
+# ==========================================================
+
+
+class MessagingPersistenceMixin:
+
+    http_method_names = [
+        "get",
+        "post",
+        "head",
+        "options",
+    ]
+
+    # ======================================================
+    # CURRENT ACTOR
+    # ======================================================
+
+    def get_current_actor(self):
+
+        if not is_active_authenticated_user(
+            self.request.user,
+        ):
+
+            raise PermissionDenied(
+                "An active account is required."
+            )
+
+        user = User.objects.filter(
+            pk=self.request.user.pk,
+        ).first()
+
+        if not is_active_authenticated_user(user):
+
+            raise PermissionDenied(
+                "An active account is required."
+            )
+
+        return user
+
+    # ======================================================
+    # VALIDATION ERROR HANDLING
+    # ======================================================
+
+    def add_validation_errors(self, form, error):
+
+        if hasattr(error, "error_dict"):
+
+            for field, field_errors in (
+                error.error_dict.items()
+            ):
+
+                target_field = (
+                    field
+                    if field in form.fields
+                    and not form.fields[field].disabled
+                    else None
+                )
+
+                for field_error in field_errors:
+
+                    form.add_error(
+                        target_field,
+                        field_error,
+                    )
+
+        else:
+
+            form.add_error(
+                None,
+                error,
+            )
+
+    # ======================================================
+    # DATABASE ERROR HANDLING
+    # ======================================================
+
+    def add_integrity_error(self, form):
+
+        form.add_error(
+            None,
+            "The operation could not be completed "
+            "because of a data integrity conflict. "
+            "Please try again.",
+        )
 
 
 # ==========================================================
@@ -43,8 +150,14 @@ from .services import (
 class ChatList(ChatAccessMixin, ListView):
 
     model = Chat
+
     template_name = "messaging/chat_list.html"
+
     context_object_name = "chats"
+
+    # ======================================================
+    # PROJECT
+    # ======================================================
 
     @cached_property
     def project(self):
@@ -56,6 +169,10 @@ class ChatList(ChatAccessMixin, ListView):
             ),
             pk=self.kwargs["project_id"],
         )
+
+    # ======================================================
+    # QUERYSET
+    # ======================================================
 
     def get_queryset(self):
 
@@ -72,6 +189,10 @@ class ChatList(ChatAccessMixin, ListView):
             )
         )
 
+    # ======================================================
+    # CONTEXT
+    # ======================================================
+
     def get_context_data(self, **kwargs):
 
         context = super().get_context_data(**kwargs)
@@ -81,15 +202,18 @@ class ChatList(ChatAccessMixin, ListView):
         chats = list(context["chats"])
 
         context["project"] = self.project
+
         context["project_id"] = self.project.pk
 
         context["public_chats"] = [
-            chat for chat in chats
+            chat
+            for chat in chats
             if not chat.is_private
         ]
 
         context["private_chats"] = [
-            chat for chat in chats
+            chat
+            for chat in chats
             if chat.is_private
         ]
 
@@ -114,18 +238,21 @@ class ChatList(ChatAccessMixin, ListView):
 # ==========================================================
 
 
-class ChatDetail(ChatAccessMixin, DetailView):
+class ChatDetail(
+    ChatAccessMixin,
+    MessagingPersistenceMixin,
+    DetailView,
+):
 
     model = Chat
+
     template_name = "messaging/chat_detail.html"
+
     context_object_name = "chat"
 
-    http_method_names = [
-        "get",
-        "post",
-        "head",
-        "options",
-    ]
+    # ======================================================
+    # QUERYSET
+    # ======================================================
 
     def get_queryset(self):
 
@@ -139,11 +266,15 @@ class ChatDetail(ChatAccessMixin, DetailView):
             .prefetch_related("participants")
         )
 
-    def get_authorized_chat(self):
+    # ======================================================
+    # CURRENT AUTHORIZED CHAT
+    # ======================================================
+
+    def get_authorized_chat(self, user):
 
         return get_object_or_404(
             get_accessible_chats(
-                user=self.request.user,
+                user=user,
                 queryset=Chat.objects.all(),
             )
             .select_related("project")
@@ -152,81 +283,174 @@ class ChatDetail(ChatAccessMixin, DetailView):
             project_id=self.kwargs["project_id"],
         )
 
+    # ======================================================
+    # GET REQUEST
+    # ======================================================
+
     def get(self, request, *args, **kwargs):
 
-        self.object = self.get_object()
+        user = self.get_current_actor()
 
-        context = self.get_context_data()
+        self.object = self.get_authorized_chat(
+            user=user,
+        )
 
-        # Revalidate access before returning chat information
-        self.object = self.get_authorized_chat()
+        read_receipt_error = None
 
-        # HEAD requests must not create read receipts
+        # --------------------------------------------------
+        # HEAD REQUESTS MUST NOT CREATE READ RECEIPTS
+        # --------------------------------------------------
+
         if request.method == "GET":
 
-            mark_chat_as_read(
-                user=request.user,
-                chat=self.object,
-            )
+            try:
+
+                mark_chat_as_read(
+                    user=user,
+                    chat=self.object,
+                )
+
+            except (ValidationError, IntegrityError):
+
+                logger.warning(
+                    "Unable to register chat read receipts.",
+                    exc_info=True,
+                )
+
+                read_receipt_error = (
+                    "Some messages could not be "
+                    "marked as read."
+                )
+
+        # --------------------------------------------------
+        # FINAL ACCESS VALIDATION
+        # --------------------------------------------------
+
+        user = self.get_current_actor()
+
+        self.object = self.get_authorized_chat(
+            user=user,
+        )
+
+        context = self.get_context_data(
+            current_user=user,
+            read_receipt_error=read_receipt_error,
+        )
 
         return self.render_to_response(context)
 
+    # ======================================================
+    # POST REQUEST
+    # ======================================================
+
     def post(self, request, *args, **kwargs):
 
-        self.object = self.get_object()
+        user = self.get_current_actor()
+
+        self.object = self.get_authorized_chat(
+            user=user,
+        )
 
         form = MessageForm(
             data=request.POST,
-            user=request.user,
+            user=user,
             chat=self.object,
         )
 
         if not form.is_valid():
 
-            return self.render_to_response(
-                self.get_context_data(
-                    message_form=form,
-                )
+            return self.render_invalid_message_form(
+                form,
             )
 
-        # Revalidate access before sending a message
-        self.object = self.get_authorized_chat()
+        # --------------------------------------------------
+        # MESSAGE PERSISTENCE
+        # --------------------------------------------------
 
         try:
 
-            send_message(
-                user=request.user,
+            message = send_message(
+                user=user,
                 chat=self.object,
                 content=form.cleaned_data["content"],
             )
 
         except ValidationError as error:
 
-            form.add_error(None, error)
+            self.add_validation_errors(
+                form,
+                error,
+            )
 
-            return self.render_to_response(
-                self.get_context_data(
-                    message_form=form,
-                )
+            return self.render_invalid_message_form(
+                form,
+            )
+
+        except IntegrityError:
+
+            logger.warning(
+                "Message persistence integrity conflict.",
+                exc_info=True,
+            )
+
+            self.add_integrity_error(form)
+
+            return self.render_invalid_message_form(
+                form,
             )
 
         return redirect(
             "messaging:chat_detail",
-            project_id=self.object.project_id,
-            pk=self.object.pk,
+            project_id=message.chat.project_id,
+            pk=message.chat_id,
         )
+
+    # ======================================================
+    # INVALID MESSAGE FORM
+    # ======================================================
+
+    def render_invalid_message_form(self, form):
+
+        user = self.get_current_actor()
+
+        self.object = self.get_authorized_chat(
+            user=user,
+        )
+
+        return self.render_to_response(
+            self.get_context_data(
+                current_user=user,
+                message_form=form,
+            )
+        )
+
+    # ======================================================
+    # CONTEXT
+    # ======================================================
 
     def get_context_data(self, **kwargs):
 
+        user = kwargs.pop(
+            "current_user",
+            None,
+        )
+
+        if user is None:
+
+            user = self.get_current_actor()
+
         context = super().get_context_data(**kwargs)
 
-        user = self.request.user
         chat = self.object
 
         context["project"] = chat.project
+
         context["project_id"] = chat.project_id
 
-        # Retrieve messages through centralized authorization
+        # --------------------------------------------------
+        # AUTHORIZED MESSAGES
+        # --------------------------------------------------
+
         context["chat_messages"] = (
             get_accessible_messages(
                 user=user,
@@ -235,29 +459,41 @@ class ChatDetail(ChatAccessMixin, DetailView):
                 ),
             )
             .select_related("sender")
-            .order_by("timestamp", "pk")
+            .order_by(
+                "timestamp",
+                "pk",
+            )
         )
 
-        # Private chat participants
+        # --------------------------------------------------
+        # PRIVATE CHAT PARTICIPANTS
+        # --------------------------------------------------
+
         if chat.is_private:
 
-            context["chat_participants"] = (
-                chat.participants
-                .all()
-                .order_by("username")
+            context["chat_participants"] = sorted(
+                chat.participants.all(),
+                key=lambda participant: participant.username,
             )
 
-        # Public chat participants
+        # --------------------------------------------------
+        # PUBLIC CHAT PARTICIPANTS
+        # --------------------------------------------------
+
         else:
 
             context["chat_participants"] = (
                 User.objects.filter(
-                    assignments__project=chat.project,
+                    assignments__project_id=chat.project_id,
                     is_active=True,
                 )
                 .distinct()
                 .order_by("username")
             )
+
+        # --------------------------------------------------
+        # MESSAGE AUTHORIZATION
+        # --------------------------------------------------
 
         context["can_send_message"] = (
             can_send_message(
@@ -266,11 +502,19 @@ class ChatDetail(ChatAccessMixin, DetailView):
             )
         )
 
+        # --------------------------------------------------
+        # MESSAGE FORM
+        # --------------------------------------------------
+
         if "message_form" not in context:
 
-            context["message_form"] = MessageForm(
-                user=user,
-                chat=chat,
+            context["message_form"] = (
+                MessageForm(
+                    user=user,
+                    chat=chat,
+                )
+                if context["can_send_message"]
+                else None
             )
 
         return context
@@ -283,19 +527,19 @@ class ChatDetail(ChatAccessMixin, DetailView):
 
 class ChatPrivateCreate(
     PrivateChatCreateMixin,
+    MessagingPersistenceMixin,
     CreateView,
 ):
 
     model = Chat
+
     form_class = PrivateChatForm
+
     template_name = "messaging/chat_form.html"
 
-    http_method_names = [
-        "get",
-        "post",
-        "head",
-        "options",
-    ]
+    # ======================================================
+    # PROJECT
+    # ======================================================
 
     @cached_property
     def project(self):
@@ -312,52 +556,135 @@ class ChatPrivateCreate(
 
         return self.project
 
-    def get_form_kwargs(self):
+    # ======================================================
+    # CURRENT AUTHORIZED PROJECT
+    # ======================================================
 
-        kwargs = super().get_form_kwargs()
+    def get_authorized_project(self, user):
 
-        kwargs["user"] = self.request.user
-        kwargs["project"] = self.get_project()
-
-        return kwargs
-
-    def form_valid(self, form):
-
-        # Retrieve the currently accessible project
         project = get_object_or_404(
             get_accessible_projects(
-                user=self.request.user,
+                user=user,
                 queryset=Project.objects.all(),
             ),
             pk=self.kwargs["project_id"],
         )
 
+        if not can_create_private_chat(
+            user=user,
+            project=project,
+        ):
+
+            raise PermissionDenied(
+                "You cannot create private chats "
+                "in this project."
+            )
+
+        return project
+
+    # ======================================================
+    # FORM CONFIGURATION
+    # ======================================================
+
+    def get_form_kwargs(self):
+
+        kwargs = super().get_form_kwargs()
+
+        user = self.get_current_actor()
+
+        project = self.get_authorized_project(
+            user=user,
+        )
+
+        kwargs["user"] = user
+
+        kwargs["project"] = project
+
+        return kwargs
+
+    # ======================================================
+    # PRIVATE CHAT PERSISTENCE
+    # ======================================================
+
+    def form_valid(self, form):
+
+        user = self.get_current_actor()
+
+        project = self.get_authorized_project(
+            user=user,
+        )
+
         try:
 
-            self.object = create_private_chat(
-                user=self.request.user,
+            chat = create_private_chat(
+                user=user,
                 project=project,
-                participants=form.cleaned_data["participants"],
+                participants=form.cleaned_data[
+                    "participants"
+                ],
                 name=form.cleaned_data["name"],
             )
 
         except ValidationError as error:
 
-            form.add_error(None, error)
+            self.add_validation_errors(
+                form,
+                error,
+            )
 
             return self.form_invalid(form)
 
+        except IntegrityError:
+
+            logger.warning(
+                "Private chat persistence integrity conflict.",
+                exc_info=True,
+            )
+
+            self.add_integrity_error(form)
+
+            return self.form_invalid(form)
+
+        self.object = chat
+
         return redirect(
             "messaging:chat_detail",
-            project_id=self.object.project_id,
-            pk=self.object.pk,
+            project_id=chat.project_id,
+            pk=chat.pk,
         )
+
+    # ======================================================
+    # INVALID FORM
+    # ======================================================
+
+    def form_invalid(self, form):
+
+        user = self.get_current_actor()
+
+        self.get_authorized_project(
+            user=user,
+        )
+
+        self.object = None
+
+        return super().form_invalid(form)
+
+    # ======================================================
+    # CONTEXT
+    # ======================================================
 
     def get_context_data(self, **kwargs):
 
         context = super().get_context_data(**kwargs)
 
-        context["project"] = self.get_project()
-        context["project_id"] = self.get_project().pk
+        user = self.get_current_actor()
+
+        project = self.get_authorized_project(
+            user=user,
+        )
+
+        context["project"] = project
+
+        context["project_id"] = project.pk
 
         return context
