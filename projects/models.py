@@ -108,8 +108,10 @@ class Project(models.Model):
     # PROJECT PROGRESS
     # ======================================================
 
+    # Automatically calculated from completed project tasks.
     progress = models.FloatField(
         default=0.0,
+        editable=False,
         validators=[
             MinValueValidator(0.0),
             MaxValueValidator(100.0),

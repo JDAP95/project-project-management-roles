@@ -34,7 +34,6 @@ class ProjectForm(forms.ModelForm):
             "end_date",
             "estimated_hours",
             "actual_hours",
-            "progress",
         )
 
         widgets = {
@@ -54,12 +53,6 @@ class ProjectForm(forms.ModelForm):
             ),
             "actual_hours": forms.NumberInput(
                 attrs={"min": 0},
-            ),
-            "progress": forms.NumberInput(
-                attrs={
-                    "min": 0,
-                    "max": 100,
-                },
             ),
         }
 

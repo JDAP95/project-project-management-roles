@@ -11,9 +11,10 @@ from django.views.generic import (
 
 from django.views.generic.detail import SingleObjectMixin
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.contrib.auth.password_validation import validate_password
 
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponseBadRequest, HttpResponseRedirect, HttpResponse
 
 from django.urls import reverse_lazy
 
@@ -44,6 +45,7 @@ from core.mixins import (
 
 from core.permissions import (
     is_active_authenticated_user,
+    can_manage_projects,
     get_accessible_projects,
     get_accessible_tasks,
     get_manageable_tasks,
@@ -65,47 +67,46 @@ class UserFormPersistenceMixin:
         "options",
     ]
 
-    def form_valid(self, form):
-
-        try:
-
-            with transaction.atomic():
-
-                return super().form_valid(form)
-
-        except ValidationError as error:
-
+    def add_persistence_error(self, form, error):
+        if isinstance(error, ValidationError):
             if hasattr(error, "error_dict"):
-
-                for field, field_errors in error.error_dict.items():
-
-                    target_field = (
-                        field
-                        if field in form.fields
-                        else None
-                    )
-
-                    for field_error in field_errors:
-
-                        form.add_error(
-                            target_field,
-                            field_error,
-                        )
-
+                for field, errors in error.error_dict.items():
+                    target = field if field in form.fields and not form.fields[field].disabled else None
+                    form.add_error(target, ValidationError(errors))
             else:
-
                 form.add_error(None, error)
+        else:
+            form.add_error(None, "The account could not be saved because of a data integrity conflict.")
 
-        except IntegrityError:
+    def form_valid(self, form):
+        try:
+            with transaction.atomic():
+                response = super().form_valid(form)
+        except (ValidationError, IntegrityError) as error:
+            self.add_persistence_error(form, error)
+            return self.form_invalid(form)
+        return response
 
-            form.add_error(
-                None,
-                "The account could not be saved because "
-                "of a data integrity conflict. "
-                "Please review the information and try again.",
-            )
 
-        return self.form_invalid(form)
+class MemberPersistenceMixin:
+    """Revalidate member management permissions inside the transaction."""
+
+    def get_current_manager(self):
+        actor = User.objects.filter(pk=self.request.user.pk).first()
+        if not can_manage_projects(actor):
+            raise PermissionDenied("An active manager account is required.")
+        return actor
+
+    def get_current_member(self, pk):
+        actor = self.get_current_manager()
+        members = User.objects.filter(
+            account_type=User.AccountType.MEMBER,
+            is_superuser=False,
+            is_staff=False,
+        )
+        if not actor.is_superuser:
+            members = members.filter(created_by=actor)
+        return get_object_or_404(members.select_for_update(), pk=pk)
 
 
 # ==========================================================
@@ -180,6 +181,7 @@ class UserCreate(
 
 class UserUpdate(
     MemberManagementMixin,
+    MemberPersistenceMixin,
     UserFormPersistenceMixin,
     UpdateView,
 ):
@@ -190,30 +192,20 @@ class UserUpdate(
     success_url = reverse_lazy("users:list")
 
     def form_valid(self, form):
+        try:
+            with transaction.atomic():
+                member = self.get_current_member(self.object.pk)
+                for field in ("username", "email", "job_title"):
+                    setattr(member, field, form.cleaned_data[field])
+                form.instance = member
+                member = form.save()
+                success_url = self.get_success_url()
+        except (ValidationError, IntegrityError) as error:
+            self.add_persistence_error(form, error)
+            return self.form_invalid(form)
 
-        with transaction.atomic():
-
-            current_member = get_object_or_404(
-                self.get_queryset().select_for_update(),
-                pk=self.object.pk,
-            )
-
-            current_member.username = (
-                form.cleaned_data["username"]
-            )
-
-            current_member.email = (
-                form.cleaned_data["email"]
-            )
-
-            current_member.job_title = (
-                form.cleaned_data["job_title"]
-            )
-
-            self.object = current_member
-            form.instance = current_member
-
-            return super().form_valid(form)
+        self.object = member
+        return HttpResponseRedirect(success_url)
 
 
 class UserList(
@@ -235,6 +227,7 @@ class UserList(
 
 class UserStatusUpdate(
     MemberManagementMixin,
+    MemberPersistenceMixin,
     SingleObjectMixin,
     View,
 ):
@@ -269,23 +262,17 @@ class UserStatusUpdate(
 
         new_status = action == "activate"
 
-        with transaction.atomic():
-
-            current_member = get_object_or_404(
-                self.get_queryset().select_for_update(),
-                pk=member.pk,
-            )
-
-            if current_member.is_active != new_status:
-
-                current_member.is_active = new_status
-
-                current_member.save(
-                    update_fields=[
-                        "is_active",
-                        "updated_at",
-                    ],
-                )
+        try:
+            with transaction.atomic():
+                current_member = self.get_current_member(member.pk)
+                if current_member.is_active != new_status:
+                    current_member.is_active = new_status
+                    current_member.full_clean()
+                    current_member.save(update_fields=["is_active", "updated_at"])
+        except ValidationError:
+            return HttpResponseBadRequest("The account status could not be updated.")
+        except IntegrityError:
+            return HttpResponse("The account status conflicts with existing data.", status=409)
 
         return redirect("users:list")
 
@@ -297,6 +284,7 @@ class UserStatusUpdate(
 
 class UserPasswordUpdate(
     MemberManagementMixin,
+    MemberPersistenceMixin,
     SingleObjectMixin,
     FormView,
 ):
@@ -329,11 +317,9 @@ class UserPasswordUpdate(
 
             with transaction.atomic():
 
-                current_member = get_object_or_404(
-                    self.get_queryset().select_for_update(),
-                    pk=self.object.pk,
-                )
+                current_member = self.get_current_member(self.object.pk)
 
+                validate_password(form.cleaned_data["new_password1"], current_member)
                 form.user = current_member
 
                 member = form.save(commit=False)

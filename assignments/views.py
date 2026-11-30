@@ -3,7 +3,6 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models.deletion import ProtectedError
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
-from users.models import User
 from django.urls import reverse_lazy
 
 from django.views.generic import (
@@ -28,6 +27,7 @@ from core.permissions import (
     get_assignable_roles,
 )
 
+from users.models import User
 from projects.models import Project
 from tasks.models import Task
 
@@ -153,139 +153,455 @@ class AssignmentList(AssignmentAccessMixin, ListView):
         return context
 
 
+# ==========================================================
+# ASSIGNMENT PERSISTENCE
+# ==========================================================
+
+
 class AssignmentPersistenceMixin:
-    http_method_names = ["get", "post", "head", "options"]
+
+    http_method_names = [
+        "get",
+        "post",
+        "head",
+        "options",
+    ]
 
     def get_current_manager(self):
-        user = User.objects.filter(pk=self.request.user.pk).first()
+
+        user = User.objects.filter(
+            pk=self.request.user.pk,
+        ).first()
+
         if not can_manage_projects(user):
-            raise PermissionDenied("You are not allowed to manage assignments.")
+
+            raise PermissionDenied(
+                "You are not allowed to manage assignments."
+            )
+
         return user
 
-    def get_current_assignment(self, user):
-        allowed = get_manageable_assignments(
-            user=user, queryset=Assignment.objects.filter(pk=self.object.pk)
-        )
-        return get_object_or_404(
-            Assignment.objects.select_for_update().filter(
-                pk__in=allowed.values("pk")
-            ), pk=self.object.pk
+    def get_current_project(self, user, pk, *, lock=True):
+
+        allowed = get_manageable_projects(
+            user=user,
+            queryset=Project.objects.all(),
         )
 
+        queryset = Project.objects.filter(
+            pk__in=allowed.values("pk"),
+        )
+
+        if lock:
+            queryset = queryset.select_for_update()
+
+        return get_object_or_404(
+            queryset,
+            pk=pk,
+        )
+
+    def get_current_assignment(
+        self,
+        user,
+        pk,
+        project_pk,
+        *,
+        lock=True,
+    ):
+
+        # Always acquire the project lock first.
+        project = self.get_current_project(
+            user,
+            project_pk,
+            lock=lock,
+        )
+
+        allowed = get_manageable_assignments(
+            user=user,
+            queryset=Assignment.objects.filter(
+                project_id=project.pk,
+            ),
+        )
+
+        queryset = Assignment.objects.filter(
+            pk__in=allowed.values("pk"),
+            project_id=project.pk,
+        )
+
+        if lock:
+            queryset = queryset.select_for_update()
+
+        assignment = get_object_or_404(
+            queryset,
+            pk=pk,
+        )
+
+        assignment.project = project
+
+        return assignment
+
+    def get_current_assignable_user(self, manager, pk):
+
+        assigned_user = get_assignable_users(
+            manager,
+        ).filter(
+            pk=pk,
+        ).first()
+
+        if assigned_user is None:
+
+            raise ValidationError({
+                "user": (
+                    "This user is no longer "
+                    "available for assignment."
+                ),
+            })
+
+        return assigned_user
+
+    def get_current_assignable_role(self, manager, pk):
+
+        role = get_assignable_roles(
+            manager,
+        ).filter(
+            pk=pk,
+        ).first()
+
+        if role is None:
+
+            raise ValidationError({
+                "role": (
+                    "This role is no longer "
+                    "available for assignment."
+                ),
+            })
+
+        return role
+
     def add_validation_errors(self, form, error):
+
         if hasattr(error, "error_dict"):
+
             for field, errors in error.error_dict.items():
-                target = field if field in form.fields and not form.fields[field].disabled else None
+
+                target = (
+                    field
+                    if field in form.fields
+                    and not form.fields[field].disabled
+                    else None
+                )
+
                 for item in errors:
-                    form.add_error(target, item)
+
+                    form.add_error(
+                        target,
+                        item,
+                    )
+
         else:
+
             form.add_error(None, error)
 
     def add_integrity_error(self, form):
-        form.add_error(None, "The assignment could not be saved or deleted due to a data integrity conflict.")
+
+        form.add_error(
+            None,
+            "The assignment could not be saved or "
+            "deleted due to a data integrity conflict.",
+        )
 
 
-class AssignmentCreate(ManagerRequiredMixin, AssignmentPersistenceMixin, CreateView):
+# ==========================================================
+# ASSIGNMENT CREATE
+# ==========================================================
+
+
+class AssignmentCreate(
+    ManagerRequiredMixin,
+    AssignmentPersistenceMixin,
+    CreateView,
+):
+
     model = Assignment
     form_class = AssignmentForm
     template_name = "assignments/assignment_form.html"
     success_url = reverse_lazy("assignments:list")
 
     def get_form_kwargs(self):
+
         kwargs = super().get_form_kwargs()
         kwargs["user"] = self.request.user
+
         return kwargs
 
     def form_valid(self, form):
-        assigned_user = form.cleaned_data["user"]
-        project = form.cleaned_data["project"]
-        role = form.cleaned_data["role"]
+
+        assigned_user_pk = form.cleaned_data["user"].pk
+        project_pk = form.cleaned_data["project"].pk
+        role_pk = form.cleaned_data["role"].pk
+
         try:
+
             with transaction.atomic():
-                user = self.get_current_manager()
-                if not get_manageable_projects(user=user, queryset=Project.objects.filter(pk=project.pk)).exists():
-                    raise PermissionDenied("You are not allowed to manage this project.")
-                if not get_assignable_users(user).filter(pk=assigned_user.pk).exists():
-                    raise ValidationError({"user": "This user is no longer available for assignment."})
-                if not get_assignable_roles(user).filter(pk=role.pk).exists():
-                    raise ValidationError({"role": "This role is no longer available for assignment."})
-                assignment = Assignment(user=assigned_user, project=project, role=role)
+
+                manager = self.get_current_manager()
+
+                project = self.get_current_project(
+                    manager,
+                    project_pk,
+                )
+
+                assigned_user = (
+                    self.get_current_assignable_user(
+                        manager,
+                        assigned_user_pk,
+                    )
+                )
+
+                role = self.get_current_assignable_role(
+                    manager,
+                    role_pk,
+                )
+
+                assignment = Assignment(
+                    user=assigned_user,
+                    project=project,
+                    role=role,
+                )
+
                 assignment.full_clean()
-                assignment.save()
-            self.object = assignment
-            return HttpResponseRedirect(self.get_success_url())
+
+                assignment.save(force_insert=True)
+
+                success_url = self.get_success_url()
+
         except ValidationError as error:
-            self.add_validation_errors(form, error)
+
+            self.add_validation_errors(
+                form,
+                error,
+            )
+
         except IntegrityError:
-            if Assignment.objects.filter(user=assigned_user, project=project).exists():
-                form.add_error("user", "This user is already assigned to this project.")
+
+            manager = self.get_current_manager()
+
+            self.get_current_project(
+                manager,
+                project_pk,
+                lock=False,
+            )
+
+            if Assignment.objects.filter(
+                user_id=assigned_user_pk,
+                project_id=project_pk,
+            ).exists():
+
+                form.add_error(
+                    "user",
+                    "This user is already assigned "
+                    "to this project.",
+                )
+
             else:
+
                 self.add_integrity_error(form)
-        return self.form_invalid(form)
 
+        else:
 
-class AssignmentUpdate(AssignmentManagementMixin, AssignmentPersistenceMixin, UpdateView):
-    model = Assignment
-    form_class = AssignmentForm
-    template_name = "assignments/assignment_form.html"
-    success_url = reverse_lazy("assignments:list")
-
-    def get_form_kwargs(self):
-        kwargs = super().get_form_kwargs()
-        kwargs["user"] = self.request.user
-        return kwargs
-
-    def form_valid(self, form):
-        try:
-            with transaction.atomic():
-                user = self.get_current_manager()
-                assignment = self.get_current_assignment(user)
-                role = form.cleaned_data["role"]
-                if not get_assignable_roles(user).filter(pk=role.pk).exists():
-                    raise ValidationError({"role": "This role is no longer available for assignment."})
-                assignment.role = role
-                assignment.full_clean()
-                assignment.save(update_fields=["role", "updated_at"])
             self.object = assignment
             form.instance = assignment
-            return HttpResponseRedirect(self.get_success_url())
-        except ValidationError as error:
-            self.add_validation_errors(form, error)
-        except IntegrityError:
-            self.add_integrity_error(form)
+
+            return HttpResponseRedirect(
+                success_url,
+            )
+
+        self.object = None
+        form.instance = Assignment()
+
         return self.form_invalid(form)
 
 
-class AssignmentDelete(AssignmentManagementMixin, AssignmentPersistenceMixin, DeleteView):
+# ==========================================================
+# ASSIGNMENT UPDATE
+# ==========================================================
+
+
+class AssignmentUpdate(
+    AssignmentManagementMixin,
+    AssignmentPersistenceMixin,
+    UpdateView,
+):
+
+    model = Assignment
+    form_class = AssignmentForm
+    template_name = "assignments/assignment_form.html"
+    success_url = reverse_lazy("assignments:list")
+
+    def get_form_kwargs(self):
+
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+
+        return kwargs
+
+    def form_valid(self, form):
+
+        assignment_pk = self.object.pk
+        project_pk = self.object.project_id
+        role_pk = form.cleaned_data["role"].pk
+
+        try:
+
+            with transaction.atomic():
+
+                manager = self.get_current_manager()
+
+                assignment = self.get_current_assignment(
+                    manager,
+                    assignment_pk,
+                    project_pk,
+                )
+
+                role = self.get_current_assignable_role(
+                    manager,
+                    role_pk,
+                )
+
+                assignment.role = role
+
+                assignment.full_clean()
+
+                assignment.save(
+                    update_fields=[
+                        "role",
+                        "updated_at",
+                    ],
+                )
+
+                success_url = self.get_success_url()
+
+        except ValidationError as error:
+
+            self.add_validation_errors(
+                form,
+                error,
+            )
+
+        except IntegrityError:
+
+            self.add_integrity_error(form)
+
+        else:
+
+            self.object = assignment
+            form.instance = assignment
+
+            return HttpResponseRedirect(
+                success_url,
+            )
+
+        manager = self.get_current_manager()
+
+        self.object = self.get_current_assignment(
+            manager,
+            assignment_pk,
+            project_pk,
+            lock=False,
+        )
+
+        form.instance = self.object
+
+        return self.form_invalid(form)
+
+
+# ==========================================================
+# ASSIGNMENT DELETE
+# ==========================================================
+
+
+class AssignmentDelete(
+    AssignmentManagementMixin,
+    AssignmentPersistenceMixin,
+    DeleteView,
+):
+
     model = Assignment
     template_name = "assignments/assignment_delete.html"
     success_url = reverse_lazy("assignments:list")
 
     def get_assigned_tasks(self):
+
         return Task.objects.filter(
             project_id=self.object.project_id,
             assigned_to_id=self.object.user_id,
         )
 
     def get_context_data(self, **kwargs):
+
         context = super().get_context_data(**kwargs)
+
         count = self.get_assigned_tasks().count()
+
         context["assigned_tasks_count"] = count
         context["can_delete_assignment"] = count == 0
+
         return context
 
     def form_valid(self, form):
+
+        assignment_pk = self.object.pk
+        project_pk = self.object.project_id
+
         try:
+
             with transaction.atomic():
-                user = self.get_current_manager()
-                assignment = self.get_current_assignment(user)
+
+                manager = self.get_current_manager()
+
+                assignment = self.get_current_assignment(
+                    manager,
+                    assignment_pk,
+                    project_pk,
+                )
+
                 success_url = self.get_success_url()
-                assignment.delete()  # Calls validate_deletion() in the model.
-            return HttpResponseRedirect(success_url)
+
+                # Calls validate_deletion() in the model.
+                assignment.delete()
+
         except ProtectedError:
-            form.add_error(None, "This assignment is referenced by protected records.")
+
+            form.add_error(
+                None,
+                "This assignment is referenced "
+                "by protected records.",
+            )
+
         except ValidationError as error:
-            self.add_validation_errors(form, error)
+
+            self.add_validation_errors(
+                form,
+                error,
+            )
+
         except IntegrityError:
+
             self.add_integrity_error(form)
+
+        else:
+
+            return HttpResponseRedirect(
+                success_url,
+            )
+
+        manager = self.get_current_manager()
+
+        self.object = self.get_current_assignment(
+            manager,
+            assignment_pk,
+            project_pk,
+            lock=False,
+        )
+
         return self.form_invalid(form)

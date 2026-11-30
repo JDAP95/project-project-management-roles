@@ -97,21 +97,25 @@ class ProjectPersistenceMixin:
             raise PermissionDenied("You are not allowed to manage projects.")
         return user
 
-    def get_current_project(self, user):
+    def get_current_project(self, user, pk, *, lock=True):
+        queryset = Project.objects.all()
+        if lock:
+            queryset = queryset.select_for_update()
         return get_object_or_404(
-            Project.objects.select_for_update().filter(
+            queryset.filter(
                 pk__in=get_manageable_projects(
                     user=user, queryset=Project.objects.all(),
                 ).values("pk")
             ),
-            pk=self.object.pk,
+            pk=pk,
         )
 
     def add_validation_errors(self, form, error):
         if hasattr(error, "error_dict"):
             for field, errors in error.error_dict.items():
                 for item in errors:
-                    form.add_error(field if field in form.fields else None, item)
+                    target = field if field in form.fields and not form.fields[field].disabled else None
+                    form.add_error(target, item)
         else:
             form.add_error(None, error)
 
@@ -143,51 +147,104 @@ class ProjectCreate(ManagerRequiredMixin, ProjectPersistenceMixin, CreateView):
                 project = form.save(commit=False)
                 project.created_by = user
                 project.full_clean()
-                project.save()
+                project.save(force_insert=True)
                 form.save_m2m()
 
-                Assignment.objects.create(user=user, project=project, role=manager_role)
-                get_or_create_public_chat(project=project)
+                manager_assignment = Assignment(
+                    user=user,
+                    project=project,
+                    role=manager_role,
+                )
 
-            self.object = project
-            return HttpResponseRedirect(self.get_success_url())
+                manager_assignment.full_clean()
+
+                manager_assignment.save(force_insert=True)
+                get_or_create_public_chat(project=project)
+                success_url = self.get_success_url()
         except ValidationError as error:
             self.add_validation_errors(form, error)
         except IntegrityError:
             self.add_integrity_error(form)
 
+        else:
+            self.object = project
+            form.instance = project
+            return HttpResponseRedirect(success_url)
+
         # A rollback does not restore the Python instance's primary key/state.
-        form.instance = Project(created_by=self.request.user)
+        form.instance = Project(created_by=self.get_current_manager())
         self.object = None
         return self.form_invalid(form)
 
 
-class ProjectUpdate(ProjectManagementMixin, ProjectPersistenceMixin, UpdateView):
+class ProjectUpdate(
+    ProjectManagementMixin,
+    ProjectPersistenceMixin,
+    UpdateView,
+):
+
     model = Project
     form_class = ProjectForm
     template_name = "projects/project_form.html"
     success_url = reverse_lazy("projects:list")
 
     def form_valid(self, form):
+
+        project_pk = self.object.pk
         fields = (
-            "name", "description", "status", "start_date", "end_date",
-            "estimated_hours", "actual_hours", "progress",
+            "name",
+            "description",
+            "status",
+            "start_date",
+            "end_date",
+            "estimated_hours",
+            "actual_hours",
         )
+
         try:
+
             with transaction.atomic():
+
                 user = self.get_current_manager()
-                project = self.get_current_project(user)
+
+                project = self.get_current_project(user, project_pk)
+
                 for field in fields:
-                    setattr(project, field, form.cleaned_data[field])
+
+                    setattr(
+                        project,
+                        field,
+                        form.cleaned_data[field],
+                    )
+
                 project.full_clean()
-                project.save(update_fields=[*fields, "updated_at"])
+
+                project.save(
+                    update_fields=[
+                        *fields,
+                        "updated_at",
+                    ],
+                )
+
+                success_url = self.get_success_url()
+
+        except ValidationError as error:
+
+            self.add_validation_errors(form, error)
+
+        except IntegrityError:
+
+            self.add_integrity_error(form)
+
+        else:
             self.object = project
             form.instance = project
-            return HttpResponseRedirect(self.get_success_url())
-        except ValidationError as error:
-            self.add_validation_errors(form, error)
-        except IntegrityError:
-            self.add_integrity_error(form)
+            return HttpResponseRedirect(success_url)
+
+        self.object = self.get_current_project(
+            self.get_current_manager(), project_pk, lock=False,
+        )
+        form.instance = self.object
         return self.form_invalid(form)
 
 
@@ -197,20 +254,26 @@ class ProjectDelete(ProjectManagementMixin, ProjectPersistenceMixin, DeleteView)
     success_url = reverse_lazy("projects:list")
 
     def form_valid(self, form):
+        project_pk = self.object.pk
         try:
             with transaction.atomic():
                 user = self.get_current_manager()
-                self.object = self.get_current_project(user)
+                project = self.get_current_project(user, project_pk)
                 success_url = self.get_success_url()
-                self.object.delete()
-            return HttpResponseRedirect(success_url)
+                project.delete()
         except ProtectedError:
             form.add_error(None, "This project is referenced by protected records.")
         except ValidationError as error:
             self.add_validation_errors(form, error)
         except IntegrityError:
             self.add_integrity_error(form)
-        self.object = get_object_or_404(self.get_queryset(), pk=self.kwargs[self.pk_url_kwarg])
+        else:
+            self.object = project
+            return HttpResponseRedirect(success_url)
+
+        self.object = self.get_current_project(
+            self.get_current_manager(), project_pk, lock=False,
+        )
         return self.form_invalid(form)
 
 

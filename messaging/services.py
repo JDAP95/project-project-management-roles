@@ -49,7 +49,7 @@ def _get_current_user(user):
             "An active account is required."
         )
 
-    if user.pk is None:
+    if user.pk is None or user._state.adding:
 
         raise PermissionDenied(
             "A saved user account is required."
@@ -71,7 +71,7 @@ def _get_current_user(user):
 def _get_current_project(project):
     """Returns the current project and requests a row lock."""
 
-    if project is None or project.pk is None:
+    if project is None or project.pk is None or project._state.adding:
 
         raise ValidationError(
             "A saved project is required."
@@ -95,11 +95,14 @@ def _get_current_project(project):
 def _get_current_chat(user, chat):
     """Returns an authorized chat and requests a row lock."""
 
-    if chat is None or chat.pk is None:
+    if chat is None or chat.pk is None or chat._state.adding:
 
         raise ValidationError(
             "A saved conversation is required."
         )
+
+    current_project = _get_current_project(chat.project)
+    user = _get_current_user(user)
 
     accessible_chats = get_accessible_chats(
         user=user,
@@ -111,6 +114,7 @@ def _get_current_chat(user, chat):
         .filter(
             pk__in=accessible_chats.values("pk"),
             pk=chat.pk,
+            project_id=current_project.pk,
         )
         .first()
     )
@@ -121,13 +125,14 @@ def _get_current_chat(user, chat):
             "You cannot access this conversation."
         )
 
+    current_chat.project = current_project
     return current_chat
 
 
 def _get_current_message(user, message):
     """Returns the current authorized message."""
 
-    if message is None or message.pk is None:
+    if message is None or message.pk is None or message._state.adding:
 
         raise ValidationError(
             "A saved message is required."
@@ -261,6 +266,8 @@ def create_private_chat(
         project,
     )
 
+    current_user = _get_current_user(current_user)
+
     # ------------------------------------------------------
     # AUTHORIZATION
     # ------------------------------------------------------
@@ -309,13 +316,19 @@ def create_private_chat(
             },
         )
 
+    try:
+        participant_iterator = iter(participants)
+    except TypeError as error:
+        raise ValidationError({"participants": "Invalid participants."}) from error
+
     participant_ids = set()
 
-    for participant in participants:
+    for participant in participant_iterator:
 
         if (
             not isinstance(participant, User)
             or participant.pk is None
+            or participant._state.adding
         ):
 
             raise ValidationError(
@@ -421,6 +434,8 @@ def create_private_chat(
     # FINAL AUTHORIZATION
     # ------------------------------------------------------
 
+    current_user = _get_current_user(current_user)
+
     if not can_create_private_chat(
         user=current_user,
         project=current_project,
@@ -474,6 +489,8 @@ def send_message(user, chat, content):
         user=current_user,
         chat=chat,
     )
+
+    current_user = _get_current_user(current_user)
 
     # ------------------------------------------------------
     # AUTHORIZATION
@@ -557,7 +574,7 @@ def get_unread_messages(user, chat=None):
 
         return Message.objects.none()
 
-    if user.pk is None:
+    if user.pk is None or user._state.adding:
 
         return Message.objects.none()
 
@@ -568,7 +585,7 @@ def get_unread_messages(user, chat=None):
 
     if chat is not None:
 
-        if chat.pk is None:
+        if chat.pk is None or chat._state.adding:
 
             return queryset.none()
 
@@ -603,6 +620,8 @@ def mark_message_as_read(user, message):
         user=current_user,
         chat=current_message.chat,
     )
+
+    current_user = _get_current_user(current_user)
 
     # ------------------------------------------------------
     # AUTHORIZATION
@@ -645,6 +664,9 @@ def mark_message_as_read(user, message):
     )
 
     if existing_receipt is not None:
+
+        if existing_receipt.read_at < current_message.timestamp:
+            raise ValidationError("The read date cannot precede the message timestamp.")
 
         return existing_receipt
 
@@ -698,6 +720,9 @@ def mark_message_as_read(user, message):
 
             raise
 
+        if existing_receipt.read_at < current_message.timestamp:
+            raise ValidationError("The read date cannot precede the message timestamp.")
+
         return existing_receipt
 
     return receipt
@@ -718,6 +743,8 @@ def mark_chat_as_read(user, chat):
         user=current_user,
         chat=chat,
     )
+
+    current_user = _get_current_user(current_user)
 
     # ------------------------------------------------------
     # AUTHORIZATION
@@ -782,6 +809,8 @@ def mark_chat_as_read(user, chat):
     # FINAL AUTHORIZATION
     # ------------------------------------------------------
 
+    current_user = _get_current_user(current_user)
+
     if not can_send_message(
         user=current_user,
         chat=current_chat,
@@ -795,34 +824,25 @@ def mark_chat_as_read(user, chat):
     # BULK PERSISTENCE
     # ------------------------------------------------------
 
-    MessageRead.objects.bulk_create(
-        receipts,
-        ignore_conflicts=True,
-        batch_size=READ_RECEIPT_BATCH_SIZE,
-    )
+    # The project/chat locks serialize cooperating writers. Do not
+    # silently ignore unrelated integrity errors during bulk insertion.
+    for offset in range(0, len(receipts), READ_RECEIPT_BATCH_SIZE):
+        batch = receipts[offset:offset + READ_RECEIPT_BATCH_SIZE]
+        MessageRead.objects.bulk_create(batch, batch_size=READ_RECEIPT_BATCH_SIZE)
 
-    # ------------------------------------------------------
-    # FINAL PERSISTENCE VALIDATION
-    # ------------------------------------------------------
-
-    expected_message_ids = {
-        message_id
-        for message_id, _ in unread_messages
-    }
-
-    persisted_message_ids = set(
-        MessageRead.objects.filter(
-            user=current_user,
-            message_id__in=expected_message_ids,
-        ).values_list(
-            "message_id",
-            flat=True,
+        expected = {
+            message_id: timestamp
+            for message_id, timestamp in unread_messages[
+                offset:offset + READ_RECEIPT_BATCH_SIZE
+            ]
+        }
+        persisted = dict(
+            MessageRead.objects.filter(
+                user=current_user,
+                message_id__in=expected,
+            ).values_list("message_id", "read_at")
         )
-    )
-
-    if persisted_message_ids != expected_message_ids:
-
-        raise ValidationError(
-            "One or more read receipts "
-            "could not be saved correctly."
-        )
+        if persisted.keys() != expected.keys():
+            raise ValidationError("One or more read receipts could not be saved correctly.")
+        if any(persisted[pk] < timestamp for pk, timestamp in expected.items()):
+            raise ValidationError("The read date cannot precede the message timestamp.")

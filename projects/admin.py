@@ -63,6 +63,7 @@ class ProjectAdmin(SuperuserModelAdmin):
     # ======================================================
 
     readonly_fields = (
+        "progress",
         "created_by",
         "created_at",
         "updated_at",
@@ -113,6 +114,39 @@ class ProjectAdmin(SuperuserModelAdmin):
             },
         ),
     )
+
+    # ======================================================
+    # ADMIN PERSISTENCE
+    # ======================================================
+
+    def save_model(self, request, obj, form, change):
+
+        editable_fields = (
+            "name",
+            "description",
+            "status",
+            "start_date",
+            "end_date",
+            "estimated_hours",
+            "actual_hours",
+        )
+
+        update_fields = [
+            field
+            for field in editable_fields
+            if field in form.changed_data
+        ]
+
+        if update_fields:
+
+            obj.full_clean()
+
+            obj.save(
+                update_fields=[
+                    *update_fields,
+                    "updated_at",
+                ],
+            )
 
     # ======================================================
     # ADMIN PERMISSIONS

@@ -35,7 +35,7 @@ from users.models import User
 
 from .models import Task
 from .forms import TaskForm, TaskProgressForm
-from .services import update_task_lifecycle
+from .services import persist_task, delete_task
 
 
 class TaskPersistenceMixin:
@@ -53,14 +53,40 @@ class TaskPersistenceMixin:
             raise PermissionDenied("An active account is required.")
         return user
 
-    def get_current_task(self, user, *, progress=False):
+    def get_current_project(self, user, project_id, *, task_pk=None, progress=False, lock=True):
+        if progress:
+            allowed_tasks = get_updatable_tasks(
+                user=user, queryset=Task.objects.all(),
+            ).filter(pk=task_pk, project_id=project_id)
+            allowed_projects = Project.objects.filter(
+                pk__in=allowed_tasks.values("project_id"),
+            )
+        else:
+            allowed_projects = get_manageable_projects(
+                user=user, queryset=Project.objects.all(),
+            )
+
+        queryset = Project.objects.filter(pk__in=allowed_projects.values("pk"))
+        if lock:
+            queryset = queryset.select_for_update()
+        return get_object_or_404(queryset, pk=project_id)
+
+    def get_current_task(self, user, task_pk, project_id, *, progress=False, lock=True):
+        project = self.get_current_project(
+            user, project_id, task_pk=task_pk, progress=progress, lock=lock,
+        )
         scope = get_updatable_tasks if progress else get_manageable_tasks
         allowed = scope(user=user, queryset=Task.objects.all())
-        return get_object_or_404(
-            Task.objects.select_for_update().filter(pk__in=allowed.values("pk")),
-            pk=self.object.pk,
-            project_id=self.kwargs["project_pk"],
+        queryset = Task.objects.filter(pk__in=allowed.values("pk"))
+        if lock:
+            queryset = queryset.select_for_update()
+        task = get_object_or_404(
+            queryset,
+            pk=task_pk,
+            project_id=project.pk,
         )
+        task.project = project
+        return task
 
     def validate_assignee(self, user, task, previous_id=None):
         if task.assigned_to_id is None or task.assigned_to_id == previous_id:
@@ -70,14 +96,6 @@ class TaskPersistenceMixin:
         ).exists():
             raise ValidationError({"assigned_to": "This user is no longer available for task assignment."})
 
-    def persist_task(self, task, fields=None):
-        update_task_lifecycle(task)
-        task.full_clean()
-        if fields is None:
-            task.save()
-        else:
-            task.save(update_fields=[*fields, "started_at", "completed_at", "updated_at"])
-
     def add_validation_errors(self, form, error):
         if hasattr(error, "error_dict"):
             for field, errors in error.error_dict.items():
@@ -85,6 +103,14 @@ class TaskPersistenceMixin:
                 form.add_error(target, ValidationError(errors))
         else:
             form.add_error(None, error)
+
+    def restore_task(self, form, task_pk, project_id, *, progress=False):
+        user = self.get_current_actor()
+        self.object = self.get_current_task(
+            user, task_pk, project_id, progress=progress, lock=False,
+        )
+        if hasattr(form, "instance"):
+            form.instance = self.object
 
     def persistence_error(self, form, error):
         if isinstance(error, ProtectedError):
@@ -276,21 +302,22 @@ class TaskCreate(ProjectManagerRequiredMixin, TaskPersistenceMixin, CreateView):
         return context
 
     def form_valid(self, form):
+        project_id = self.project.pk
         try:
             with transaction.atomic():
                 user = self.get_current_actor()
-                allowed = get_manageable_projects(user=user, queryset=Project.objects.all())
-                project = get_object_or_404(
-                    Project.objects.select_for_update().filter(pk__in=allowed.values("pk")),
-                    pk=self.project.pk,
-                )
+                project = self.get_current_project(user, project_id)
                 task = Task(project=project, created_by=user)
                 for field in self.management_fields:
                     setattr(task, field, form.cleaned_data[field])
                 self.validate_assignee(user, task)
-                self.persist_task(task)
+                task = persist_task(task)
                 success_url = self.get_success_url()
         except (ValidationError, IntegrityError) as error:
+            user = self.get_current_actor()
+            self.project = self.get_current_project(user, project_id, lock=False)
+            self.object = None
+            form.instance = Task(project=self.project, created_by=user)
             return self.persistence_error(form, error)
 
         self.object = task
@@ -351,17 +378,20 @@ class TaskUpdate(TaskManagementMixin, TaskPersistenceMixin, UpdateView):
         return context
 
     def form_valid(self, form):
+        task_pk = self.object.pk
+        project_id = self.kwargs["project_pk"]
         try:
             with transaction.atomic():
                 user = self.get_current_actor()
-                task = self.get_current_task(user)
+                task = self.get_current_task(user, task_pk, project_id)
                 previous_id = task.assigned_to_id
                 for field in self.management_fields:
                     setattr(task, field, form.cleaned_data[field])
                 self.validate_assignee(user, task, previous_id)
-                self.persist_task(task, self.management_fields)
+                task = persist_task(task, update_fields=self.management_fields)
                 success_url = reverse("projects:detail", args=[task.project_id])
         except (ValidationError, IntegrityError) as error:
+            self.restore_task(form, task_pk, project_id)
             return self.persistence_error(form, error)
 
         self.object = task
@@ -421,15 +451,18 @@ class TaskProgressUpdate(TaskProgressMixin, TaskPersistenceMixin, UpdateView):
         return context
 
     def form_valid(self, form):
+        task_pk = self.object.pk
+        project_id = self.kwargs["project_pk"]
         try:
             with transaction.atomic():
                 user = self.get_current_actor()
-                task = self.get_current_task(user, progress=True)
+                task = self.get_current_task(user, task_pk, project_id, progress=True)
                 for field in self.progress_fields:
                     setattr(task, field, form.cleaned_data[field])
-                self.persist_task(task, self.progress_fields)
+                task = persist_task(task, update_fields=self.progress_fields)
                 success_url = reverse("projects:detail", args=[task.project_id])
         except (ValidationError, IntegrityError) as error:
+            self.restore_task(form, task_pk, project_id, progress=True)
             return self.persistence_error(form, error)
 
         self.object = task
@@ -480,14 +513,16 @@ class TaskDelete(TaskManagementMixin, TaskPersistenceMixin, DeleteView):
         return context
 
     def form_valid(self, form):
+        task_pk = self.object.pk
+        project_id = self.kwargs["project_pk"]
         try:
             with transaction.atomic():
                 user = self.get_current_actor()
-                task = self.get_current_task(user)
+                task = self.get_current_task(user, task_pk, project_id)
                 success_url = reverse("projects:detail", args=[task.project_id])
-                task.delete()
+                delete_task(task)
         except (ProtectedError, ValidationError, IntegrityError) as error:
-            self.object = get_object_or_404(self.get_queryset(), pk=self.kwargs[self.pk_url_kwarg])
+            self.restore_task(form, task_pk, project_id)
             return self.persistence_error(form, error)
 
         self.object = task

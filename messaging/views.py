@@ -132,6 +132,28 @@ class MessagingPersistenceMixin:
     # DATABASE ERROR HANDLING
     # ======================================================
 
+    def rebuild_invalid_form(self, form, **kwargs):
+        """Refresh form choices and preserve persistence errors."""
+        previous_errors = form.errors.as_data()
+        refreshed = type(form)(
+            data=form.data,
+            files=form.files,
+            prefix=form.prefix,
+            **kwargs,
+        )
+        refreshed.is_valid()
+
+        for field, errors in previous_errors.items():
+            target = field if field in refreshed.fields else None
+            for error in errors:
+                existing = refreshed.errors.as_data().get(
+                    target or "__all__", []
+                )
+                if error not in existing:
+                    refreshed.add_error(target, error)
+
+        return refreshed
+
     def add_integrity_error(self, form):
 
         form.add_error(
@@ -417,6 +439,12 @@ class ChatDetail(
             user=user,
         )
 
+        form = self.rebuild_invalid_form(
+            form,
+            user=user,
+            chat=self.object,
+        )
+
         return self.render_to_response(
             self.get_context_data(
                 current_user=user,
@@ -661,11 +689,17 @@ class ChatPrivateCreate(
 
         user = self.get_current_actor()
 
-        self.get_authorized_project(
+        project = self.get_authorized_project(
             user=user,
         )
-
+        self.project = project
         self.object = None
+
+        form = self.rebuild_invalid_form(
+            form,
+            user=user,
+            project=project,
+        )
 
         return super().form_invalid(form)
 

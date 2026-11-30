@@ -59,6 +59,15 @@ class RolePersistenceMixin:
                 "You are not allowed to manage roles."
             )
 
+        return current_user
+
+    def get_current_role(self, pk):
+
+        return get_object_or_404(
+            self.get_queryset().select_for_update(),
+            pk=pk,
+        )
+
     def add_validation_errors(self, form, error):
 
         if hasattr(error, "error_dict"):
@@ -68,6 +77,7 @@ class RolePersistenceMixin:
                 target_field = (
                     field
                     if field in form.fields
+                    and not form.fields[field].disabled
                     else None
                 )
 
@@ -133,7 +143,13 @@ class RoleCreate(
 
                 self.validate_superuser()
 
-                return super().form_valid(form)
+                role = form.save(commit=False)
+
+                role.save(force_insert=True)
+
+                form.save_m2m()
+
+                success_url = self.get_success_url()
 
         except ValidationError as error:
 
@@ -145,6 +161,18 @@ class RoleCreate(
         except IntegrityError:
 
             self.add_integrity_error(form)
+
+        else:
+
+            self.object = role
+            form.instance = role
+
+            return HttpResponseRedirect(
+                success_url,
+            )
+
+        self.object = None
+        form.instance = Role()
 
         return self.form_invalid(form)
 
@@ -165,6 +193,13 @@ class RoleUpdate(
     form_class = RoleForm
     success_url = reverse_lazy("roles:list")
 
+    editable_fields = (
+        "code",
+        "name",
+        "description",
+        "is_active",
+    )
+
     def get_queryset(self):
 
         return (
@@ -177,50 +212,34 @@ class RoleUpdate(
 
     def form_valid(self, form):
 
+        role_pk = self.object.pk
+
         try:
 
             with transaction.atomic():
 
                 self.validate_superuser()
 
-                current_role = get_object_or_404(
-                    self.get_queryset().select_for_update(),
-                    pk=self.object.pk,
+                current_role = self.get_current_role(
+                    role_pk,
                 )
 
-                # Apply only authorized fields
-                current_role.code = (
-                    form.cleaned_data["code"]
-                )
+                for field in self.editable_fields:
 
-                current_role.name = (
-                    form.cleaned_data["name"]
-                )
-
-                current_role.description = (
-                    form.cleaned_data["description"]
-                )
-
-                current_role.is_active = (
-                    form.cleaned_data["is_active"]
-                )
+                    setattr(
+                        current_role,
+                        field,
+                        form.cleaned_data[field],
+                    )
 
                 current_role.save(
                     update_fields=[
-                        "code",
-                        "name",
-                        "description",
-                        "is_active",
+                        *self.editable_fields,
                         "updated_at",
                     ],
                 )
 
-                self.object = current_role
-                form.instance = current_role
-
-                return HttpResponseRedirect(
-                    self.get_success_url()
-                )
+                success_url = self.get_success_url()
 
         except ValidationError as error:
 
@@ -232,6 +251,24 @@ class RoleUpdate(
         except IntegrityError:
 
             self.add_integrity_error(form)
+
+        else:
+
+            self.object = current_role
+            form.instance = current_role
+
+            return HttpResponseRedirect(
+                success_url,
+            )
+
+        self.validate_superuser()
+
+        self.object = get_object_or_404(
+            self.get_queryset(),
+            pk=role_pk,
+        )
+
+        form.instance = self.object
 
         return self.form_invalid(form)
 
@@ -282,19 +319,19 @@ class RoleDelete(
 
     def form_valid(self, form):
 
+        role_pk = self.object.pk
+
         try:
 
             with transaction.atomic():
 
                 self.validate_superuser()
 
-                self.object = get_object_or_404(
-                    self.get_queryset().select_for_update(),
-                    pk=self.object.pk,
+                current_role = self.get_current_role(
+                    role_pk,
                 )
 
-                # Prevent deletion of assigned roles
-                if self.object.assignments.exists():
+                if current_role.assignments.exists():
 
                     raise ValidationError(
                         "This role cannot be deleted because "
@@ -302,7 +339,9 @@ class RoleDelete(
                         "project members."
                     )
 
-                return super().form_valid(form)
+                success_url = self.get_success_url()
+
+                current_role.delete()
 
         except ProtectedError:
 
@@ -322,5 +361,20 @@ class RoleDelete(
         except IntegrityError:
 
             self.add_integrity_error(form)
+
+        else:
+
+            self.object = current_role
+
+            return HttpResponseRedirect(
+                success_url,
+            )
+
+        self.validate_superuser()
+
+        self.object = get_object_or_404(
+            self.get_queryset(),
+            pk=role_pk,
+        )
 
         return self.form_invalid(form)
