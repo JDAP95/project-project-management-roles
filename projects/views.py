@@ -1,3 +1,5 @@
+import logging
+
 from .models import Project
 from .forms import ProjectForm
 from roles.models import Role
@@ -18,17 +20,24 @@ from core.permissions import (
     get_manageable_tasks,
     get_updatable_tasks,
 )
-from messaging.services import get_or_create_public_chat
 from django.urls import reverse_lazy
 from django.db.models import Avg
 from django.db import IntegrityError, transaction
-from django.db.models.deletion import ProtectedError
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models.deletion import ProtectedError, RestrictedError
+from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponseRedirect
 from users.models import User
 from datetime import timedelta
 from math import ceil
+
+from .services import create_project
+
+from users.security import (
+    validate_current_actor_credentials,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class ProjectList(ProjectAccessMixin, ListView):
@@ -92,9 +101,22 @@ class ProjectPersistenceMixin:
     http_method_names = ["get", "post", "head", "options"]
 
     def get_current_manager(self):
-        user = User.objects.filter(pk=self.request.user.pk).first()
+
+        user = User.objects.filter(
+            pk=self.request.user.pk,
+        ).first()
+
         if not can_manage_projects(user):
-            raise PermissionDenied("You are not allowed to manage projects.")
+
+            raise PermissionDenied(
+                "You are not allowed to manage projects."
+            )
+
+        validate_current_actor_credentials(
+            actor=self.request.user,
+            current_actor=user,
+        )
+
         return user
 
     def get_current_project(self, user, pk, *, lock=True):
@@ -120,7 +142,25 @@ class ProjectPersistenceMixin:
             form.add_error(None, error)
 
     def add_integrity_error(self, form):
+        logger.warning("Project persistence integrity conflict in %s.", self.__class__.__name__)
         form.add_error(None, "The operation could not be completed because of a data integrity conflict.")
+
+    def rebuild_invalid_form(self, form, *, user=None):
+        previous_errors = form.errors.as_data()
+        kwargs = self.get_form_kwargs()
+        if user is not None:
+            kwargs["user"] = user
+        refreshed_form = self.get_form_class()(**kwargs)
+        refreshed_form.is_valid()
+
+        for field, errors in previous_errors.items():
+            target = field if field in refreshed_form.fields and not refreshed_form.fields[field].disabled else None
+            error_key = target if target is not None else NON_FIELD_ERRORS
+            for error in errors:
+                if error not in refreshed_form.errors.as_data().get(error_key, []):
+                    refreshed_form.add_error(target, error)
+
+        return refreshed_form
 
 
 class ProjectCreate(ManagerRequiredMixin, ProjectPersistenceMixin, CreateView):
@@ -135,46 +175,52 @@ class ProjectCreate(ManagerRequiredMixin, ProjectPersistenceMixin, CreateView):
         return kwargs
 
     def form_valid(self, form):
+
         try:
+
             with transaction.atomic():
+
                 user = self.get_current_manager()
-                manager_role = Role.objects.filter(
-                    code=Role.MANAGER_CODE, is_active=True,
-                ).first()
-                if manager_role is None:
-                    raise ValidationError(f"The {Role.MANAGER_CODE} role is unavailable.")
 
-                project = form.save(commit=False)
-                project.created_by = user
-                project.full_clean()
-                project.save(force_insert=True)
-                form.save_m2m()
-
-                manager_assignment = Assignment(
+                project = create_project(
+                    project=form.save(commit=False),
                     user=user,
-                    project=project,
-                    role=manager_role,
                 )
 
-                manager_assignment.full_clean()
+                self.object = project
+                form.instance = project
 
-                manager_assignment.save(force_insert=True)
-                get_or_create_public_chat(project=project)
+                form.save_m2m()
+
                 success_url = self.get_success_url()
+
         except ValidationError as error:
-            self.add_validation_errors(form, error)
+
+            self.add_validation_errors(
+                form,
+                error,
+            )
+
         except IntegrityError:
+
             self.add_integrity_error(form)
 
         else:
-            self.object = project
-            form.instance = project
-            return HttpResponseRedirect(success_url)
 
-        # A rollback does not restore the Python instance's primary key/state.
-        form.instance = Project(created_by=self.get_current_manager())
+            return HttpResponseRedirect(
+                success_url,
+            )
+
+        user = self.get_current_manager()
+
         self.object = None
-        return self.form_invalid(form)
+
+        return self.form_invalid(
+            self.rebuild_invalid_form(
+                form,
+                user=user,
+            )
+        )
 
 
 class ProjectUpdate(
@@ -241,11 +287,12 @@ class ProjectUpdate(
             form.instance = project
             return HttpResponseRedirect(success_url)
 
-        self.object = self.get_current_project(
-            self.get_current_manager(), project_pk, lock=False,
-        )
-        form.instance = self.object
-        return self.form_invalid(form)
+        user = self.get_current_manager()
+        self.object = self.get_current_project(user, project_pk, lock=False)
+        refreshed_form = self.rebuild_invalid_form(form, user=user)
+        # ModelForm validation mutates its instance; restore the view object.
+        self.object = self.get_current_project(user, project_pk, lock=False)
+        return self.form_invalid(refreshed_form)
 
 
 class ProjectDelete(ProjectManagementMixin, ProjectPersistenceMixin, DeleteView):
@@ -261,8 +308,8 @@ class ProjectDelete(ProjectManagementMixin, ProjectPersistenceMixin, DeleteView)
                 project = self.get_current_project(user, project_pk)
                 success_url = self.get_success_url()
                 project.delete()
-        except ProtectedError:
-            form.add_error(None, "This project is referenced by protected records.")
+        except (ProtectedError, RestrictedError):
+            form.add_error(None, "This project is referenced by protected or restricted records.")
         except ValidationError as error:
             self.add_validation_errors(form, error)
         except IntegrityError:
@@ -274,7 +321,7 @@ class ProjectDelete(ProjectManagementMixin, ProjectPersistenceMixin, DeleteView)
         self.object = self.get_current_project(
             self.get_current_manager(), project_pk, lock=False,
         )
-        return self.form_invalid(form)
+        return self.form_invalid(self.rebuild_invalid_form(form))
 
 
 class ProjectDashboard(ProjectAccessMixin, DetailView):
@@ -565,13 +612,11 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
 
             remaining_tasks = total_tasks - completed
 
-            if daily_velocity > 0:
+            days_needed = remaining_tasks / daily_velocity
 
-                days_needed = remaining_tasks / daily_velocity
-
-                predicted_date = today + timedelta(
-                    days=ceil(days_needed)
-                )
+            predicted_date = today + timedelta(
+                days=ceil(days_needed)
+            )
 
         context["predicted_date"] = predicted_date
 

@@ -15,6 +15,7 @@ from core.permissions import (
 )
 
 from .models import Chat, Message
+from .services import READ_RECEIPT_BATCH_SIZE
 
 
 User = get_user_model()
@@ -355,3 +356,68 @@ class MessageForm(
             "Messages must be created through "
             "the send_message service."
         )
+
+
+
+# ==========================================================
+# CHAT READ RECEIPT FORM
+# ==========================================================
+
+
+class ChatReadReceiptForm(forms.Form):
+    """Validates message identifiers for bulk read receipts."""
+
+    message_ids = forms.JSONField(
+        required=True,
+    )
+
+    # ======================================================
+    # MESSAGE IDENTIFIERS VALIDATION
+    # ======================================================
+
+    def clean_message_ids(self):
+
+        message_ids = self.cleaned_data["message_ids"]
+
+        if not isinstance(message_ids, list):
+
+            raise forms.ValidationError(
+                "Message identifiers must be provided "
+                "as a list."
+            )
+
+        if len(message_ids) > READ_RECEIPT_BATCH_SIZE:
+
+            raise forms.ValidationError(
+                "Too many message identifiers."
+            )
+
+        normalized_ids = []
+
+        for message_id in message_ids:
+
+            if (
+                not isinstance(message_id, str)
+                or not message_id.isascii()
+                or not message_id.isdecimal()
+                or len(message_id) > 19
+            ):
+
+                raise forms.ValidationError(
+                    "Invalid message identifiers."
+                )
+
+            normalized_id = int(message_id)
+
+            if (
+                normalized_id <= 0
+                or normalized_id > 9223372036854775807
+            ):
+
+                raise forms.ValidationError(
+                    "Invalid message identifiers."
+                )
+
+            normalized_ids.append(normalized_id)
+
+        return list(dict.fromkeys(normalized_ids))

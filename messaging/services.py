@@ -22,6 +22,10 @@ from core.permissions import (
     get_accessible_messages,
 )
 
+from users.security import (
+    validate_current_actor_credentials,
+)
+
 from projects.models import Project
 
 from .models import Chat, Message, MessageRead
@@ -43,7 +47,7 @@ READ_RECEIPT_BATCH_SIZE = 500
 def _get_current_user(user):
     """Returns the current active authenticated user."""
 
-    if not is_active_authenticated_user(user):
+    if not isinstance(user, User) or not is_active_authenticated_user(user):
 
         raise PermissionDenied(
             "An active account is required."
@@ -65,13 +69,18 @@ def _get_current_user(user):
             "An active account is required."
         )
 
+    validate_current_actor_credentials(
+        actor=user,
+        current_actor=current_user,
+    )
+
     return current_user
 
 
 def _get_current_project(project):
     """Returns the current project and requests a row lock."""
 
-    if project is None or project.pk is None or project._state.adding:
+    if not isinstance(project, Project) or project.pk is None or project._state.adding:
 
         raise ValidationError(
             "A saved project is required."
@@ -95,13 +104,33 @@ def _get_current_project(project):
 def _get_current_chat(user, chat):
     """Returns an authorized chat and requests a row lock."""
 
-    if chat is None or chat.pk is None or chat._state.adding:
+    if not isinstance(chat, Chat) or chat.pk is None or chat._state.adding:
 
         raise ValidationError(
             "A saved conversation is required."
         )
 
-    current_project = _get_current_project(chat.project)
+    user = _get_current_user(user)
+
+    # Resolve the project from the authorized persisted chat, not
+    # from a potentially stale relation on the supplied instance.
+    project_id = (
+        get_accessible_chats(user=user, queryset=Chat.objects.all())
+        .filter(pk=chat.pk)
+        .values_list("project_id", flat=True)
+        .first()
+    )
+    if project_id is None:
+        raise PermissionDenied("You cannot access this conversation.")
+
+    current_project = (
+        Project.objects.select_for_update()
+        .filter(pk=project_id)
+        .first()
+    )
+    if current_project is None:
+        raise ValidationError("The project is no longer available.")
+
     user = _get_current_user(user)
 
     accessible_chats = get_accessible_chats(
@@ -132,7 +161,7 @@ def _get_current_chat(user, chat):
 def _get_current_message(user, message):
     """Returns the current authorized message."""
 
-    if message is None or message.pk is None or message._state.adding:
+    if not isinstance(message, Message) or message.pk is None or message._state.adding:
 
         raise ValidationError(
             "A saved message is required."
@@ -216,9 +245,10 @@ def get_or_create_public_chat(project):
                 force_insert=True,
             )
 
-    except (ValidationError, IntegrityError):
+    except IntegrityError:
 
-        # Recover a public chat created concurrently.
+        # Recover the desired public chat if it now exists.
+        # Its existence does not establish the original error cause.
         existing_chat = (
             Chat.objects.select_for_update()
             .filter(
@@ -570,7 +600,7 @@ def send_message(user, chat, content):
 def get_unread_messages(user, chat=None):
     """Returns accessible messages not yet read by the user."""
 
-    if not is_active_authenticated_user(user):
+    if not isinstance(user, User) or not is_active_authenticated_user(user):
 
         return Message.objects.none()
 
@@ -578,14 +608,30 @@ def get_unread_messages(user, chat=None):
 
         return Message.objects.none()
 
+    # ------------------------------------------------------
+    # CURRENT USER CREDENTIAL VALIDATION
+    # ------------------------------------------------------
+
+    try:
+
+        current_user = _get_current_user(user)
+
+    except PermissionDenied:
+
+        return Message.objects.none()
+
+    # ------------------------------------------------------
+    # AUTHORIZED MESSAGE RETRIEVAL
+    # ------------------------------------------------------
+
     queryset = get_accessible_messages(
-        user=user,
+        user=current_user,
         queryset=Message.objects.all(),
     )
 
     if chat is not None:
 
-        if chat.pk is None or chat._state.adding:
+        if not isinstance(chat, Chat) or chat.pk is None or chat._state.adding:
 
             return queryset.none()
 
@@ -594,9 +640,9 @@ def get_unread_messages(user, chat=None):
         )
 
     return queryset.exclude(
-        sender_id=user.pk,
+        sender_id=current_user.pk,
     ).exclude(
-        read_receipts__user_id=user.pk,
+        read_receipts__user_id=current_user.pk,
     )
 
 
@@ -707,7 +753,21 @@ def mark_message_as_read(user, message):
                     "the message timestamp."
                 )
 
-    except (ValidationError, IntegrityError):
+    except IntegrityError:
+
+        current_user = _get_current_user(current_user)
+        current_message = _get_current_message(
+            user=current_user,
+            message=current_message,
+        )
+        if (
+            current_message.chat_id != current_chat.pk
+            or not can_read_message(user=current_user, message=current_message)
+        ):
+            raise PermissionDenied("You cannot access this message.")
+
+        if current_message.sender_id == current_user.pk:
+            raise
 
         existing_receipt = (
             MessageRead.objects.filter(
@@ -734,8 +794,8 @@ def mark_message_as_read(user, message):
 
 
 @transaction.atomic
-def mark_chat_as_read(user, chat):
-    """Registers receipts for currently unread chat messages."""
+def mark_chat_as_read(user, chat, *, message_ids):
+    """Registers receipts for explicitly selected unread chat messages."""
 
     current_user = _get_current_user(user)
 
@@ -760,6 +820,40 @@ def mark_chat_as_read(user, chat):
         )
 
     # ------------------------------------------------------
+    # MESSAGE IDENTIFIERS VALIDATION
+    # ------------------------------------------------------
+
+    if not isinstance(message_ids, (list, tuple)):
+
+        raise ValidationError(
+            "Message identifiers must be provided "
+            "as a list or tuple."
+        )
+
+    if len(message_ids) > READ_RECEIPT_BATCH_SIZE:
+
+        raise ValidationError(
+            "Too many message identifiers."
+        )
+
+    if any(
+        type(message_id) is not int
+        or message_id <= 0
+        or message_id > 9223372036854775807
+        for message_id in message_ids
+    ):
+
+        raise ValidationError(
+            "Invalid message identifiers."
+        )
+
+    message_ids = tuple(dict.fromkeys(message_ids))
+
+    if not message_ids:
+
+        return
+
+    # ------------------------------------------------------
     # AUTHORIZED UNREAD MESSAGES
     # ------------------------------------------------------
 
@@ -767,7 +861,11 @@ def mark_chat_as_read(user, chat):
         get_unread_messages(
             user=current_user,
             chat=current_chat,
-        ).values_list(
+        )
+        .filter(
+            pk__in=message_ids,
+        )
+        .values_list(
             "pk",
             "timestamp",
         )

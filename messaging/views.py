@@ -1,11 +1,15 @@
 import logging
 
 from django.core.exceptions import (
+    NON_FIELD_ERRORS,
     PermissionDenied,
     ValidationError,
 )
 
 from django.db import IntegrityError
+
+from django.http import JsonResponse
+from django.views import View
 
 from django.shortcuts import (
     get_object_or_404,
@@ -21,6 +25,7 @@ from django.views.generic import (
 )
 
 from core.mixins import (
+    ActiveUserRequiredMixin,
     ChatAccessMixin,
     PrivateChatCreateMixin,
 )
@@ -36,12 +41,16 @@ from core.permissions import (
 
 from projects.models import Project
 from users.models import User
+from users.security import (
+    validate_current_actor_credentials,
+)
 
 from .models import Chat, Message
 
 from .forms import (
     PrivateChatForm,
     MessageForm,
+    ChatReadReceiptForm,
 )
 
 from .services import (
@@ -49,6 +58,7 @@ from .services import (
     send_message,
     mark_chat_as_read,
     get_unread_messages,
+    READ_RECEIPT_BATCH_SIZE,
 )
 
 
@@ -92,6 +102,11 @@ class MessagingPersistenceMixin:
             raise PermissionDenied(
                 "An active account is required."
             )
+
+        validate_current_actor_credentials(
+            actor=self.request.user,
+            current_actor=user,
+        )
 
         return user
 
@@ -144,10 +159,14 @@ class MessagingPersistenceMixin:
         refreshed.is_valid()
 
         for field, errors in previous_errors.items():
-            target = field if field in refreshed.fields else None
+            target = (
+                field
+                if field in refreshed.fields and not refreshed.fields[field].disabled
+                else None
+            )
             for error in errors:
                 existing = refreshed.errors.as_data().get(
-                    target or "__all__", []
+                    target or NON_FIELD_ERRORS, []
                 )
                 if error not in existing:
                     refreshed.add_error(target, error)
@@ -305,6 +324,7 @@ class ChatDetail(
             project_id=self.kwargs["project_id"],
         )
 
+
     # ======================================================
     # GET REQUEST
     # ======================================================
@@ -317,49 +337,12 @@ class ChatDetail(
             user=user,
         )
 
-        read_receipt_error = None
-
-        # --------------------------------------------------
-        # HEAD REQUESTS MUST NOT CREATE READ RECEIPTS
-        # --------------------------------------------------
-
-        if request.method == "GET":
-
-            try:
-
-                mark_chat_as_read(
-                    user=user,
-                    chat=self.object,
-                )
-
-            except (ValidationError, IntegrityError):
-
-                logger.warning(
-                    "Unable to register chat read receipts.",
-                    exc_info=True,
-                )
-
-                read_receipt_error = (
-                    "Some messages could not be "
-                    "marked as read."
-                )
-
-        # --------------------------------------------------
-        # FINAL ACCESS VALIDATION
-        # --------------------------------------------------
-
-        user = self.get_current_actor()
-
-        self.object = self.get_authorized_chat(
-            user=user,
-        )
-
         context = self.get_context_data(
             current_user=user,
-            read_receipt_error=read_receipt_error,
         )
 
         return self.render_to_response(context)
+
 
     # ======================================================
     # POST REQUEST
@@ -412,7 +395,6 @@ class ChatDetail(
 
             logger.warning(
                 "Message persistence integrity conflict.",
-                exc_info=True,
             )
 
             self.add_integrity_error(form)
@@ -456,6 +438,7 @@ class ChatDetail(
     # CONTEXT
     # ======================================================
 
+
     def get_context_data(self, **kwargs):
 
         user = kwargs.pop(
@@ -474,6 +457,14 @@ class ChatDetail(
         context["project"] = chat.project
 
         context["project_id"] = chat.project_id
+
+        # --------------------------------------------------
+        # READ RECEIPT CONFIGURATION
+        # --------------------------------------------------
+
+        context["read_receipt_batch_size"] = (
+            READ_RECEIPT_BATCH_SIZE
+        )
 
         # --------------------------------------------------
         # AUTHORIZED MESSAGES
@@ -546,6 +537,122 @@ class ChatDetail(
             )
 
         return context
+
+
+
+# ==========================================================
+# CHAT MARK AS READ
+# ==========================================================
+
+
+class ChatMarkAsRead(
+    ActiveUserRequiredMixin,
+    MessagingPersistenceMixin,
+    View,
+):
+    """Registers read receipts for explicitly selected messages."""
+
+    http_method_names = [
+        "post",
+        "options",
+    ]
+
+    # ======================================================
+    # CURRENT AUTHORIZED CHAT
+    # ======================================================
+
+    def get_authorized_chat(self, user):
+
+        return get_object_or_404(
+            get_accessible_chats(
+                user=user,
+                queryset=Chat.objects.all(),
+            ),
+            pk=self.kwargs["pk"],
+            project_id=self.kwargs["project_id"],
+        )
+
+    # ======================================================
+    # POST REQUEST
+    # ======================================================
+
+    def post(self, request, *args, **kwargs):
+
+        user = self.get_current_actor()
+
+        chat = self.get_authorized_chat(
+            user=user,
+        )
+
+        form = ChatReadReceiptForm(
+            data=request.POST,
+        )
+
+        if not form.is_valid():
+
+            return JsonResponse(
+                {
+                    "success": False,
+                    "errors": form.errors.get_json_data(),
+                },
+                status=400,
+            )
+
+        # --------------------------------------------------
+        # READ RECEIPT PERSISTENCE
+        # --------------------------------------------------
+
+        try:
+
+            mark_chat_as_read(
+                user=user,
+                chat=chat,
+                message_ids=form.cleaned_data["message_ids"],
+            )
+
+        except ValidationError as error:
+
+            self.add_validation_errors(
+                form,
+                error,
+            )
+
+            return JsonResponse(
+                {
+                    "success": False,
+                    "errors": form.errors.get_json_data(),
+                },
+                status=400,
+            )
+
+        except IntegrityError as error:
+
+            logger.warning(
+                "Chat read receipt integrity conflict: %s",
+                type(error).__name__,
+            )
+
+            self.add_integrity_error(form)
+
+            return JsonResponse(
+                {
+                    "success": False,
+                    "errors": form.errors.get_json_data(),
+                },
+                status=409,
+            )
+
+        # --------------------------------------------------
+        # SUCCESS RESPONSE
+        # --------------------------------------------------
+
+        return JsonResponse(
+            {
+                "success": True,
+            },
+            status=200,
+        )
+
 
 
 # ==========================================================
@@ -666,7 +773,6 @@ class ChatPrivateCreate(
 
             logger.warning(
                 "Private chat persistence integrity conflict.",
-                exc_info=True,
             )
 
             self.add_integrity_error(form)

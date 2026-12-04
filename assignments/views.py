@@ -1,6 +1,8 @@
+import logging
+
 from django.db import IntegrityError, transaction
-from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models.deletion import ProtectedError
+from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
+from django.db.models.deletion import ProtectedError, RestrictedError
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.urls import reverse_lazy
@@ -18,6 +20,15 @@ from core.mixins import (
     AssignmentManagementMixin,
 )
 
+from .services import (
+    create_assignment,
+    update_assignment_role,
+)
+
+from users.security import (
+    validate_current_actor_credentials,
+)
+
 from core.permissions import (
     can_manage_projects,
     get_accessible_assignments,
@@ -33,6 +44,9 @@ from tasks.models import Task
 
 from .models import Assignment
 from .forms import AssignmentForm
+
+
+logger = logging.getLogger(__name__)
 
 
 # ==========================================================
@@ -179,6 +193,11 @@ class AssignmentPersistenceMixin:
                 "You are not allowed to manage assignments."
             )
 
+        validate_current_actor_credentials(
+            actor=self.request.user,
+            current_actor=user,
+        )
+
         return user
 
     def get_current_project(self, user, pk, *, lock=True):
@@ -304,11 +323,39 @@ class AssignmentPersistenceMixin:
 
     def add_integrity_error(self, form):
 
+        logger.warning("Assignment integrity conflict in %s.", self.__class__.__name__)
+
         form.add_error(
             None,
             "The assignment could not be saved or "
             "deleted due to a data integrity conflict.",
         )
+
+
+    def rebuild_invalid_form(self, form, manager):
+
+        previous_errors = form.errors.as_data()
+        kwargs = self.get_form_kwargs()
+
+        if issubclass(self.get_form_class(), AssignmentForm):
+            kwargs["user"] = manager
+
+        refreshed_form = self.get_form_class()(**kwargs)
+        refreshed_form.is_valid()
+
+        for field, errors in previous_errors.items():
+            target = (
+                field if field in refreshed_form.fields
+                and not refreshed_form.fields[field].disabled
+                else None
+            )
+            error_key = target if target is not None else NON_FIELD_ERRORS
+
+            for error in errors:
+                if error not in refreshed_form.errors.as_data().get(error_key, []):
+                    refreshed_form.add_error(target, error)
+
+        return refreshed_form
 
 
 # ==========================================================
@@ -363,15 +410,12 @@ class AssignmentCreate(
                     role_pk,
                 )
 
-                assignment = Assignment(
+                assignment = create_assignment(
                     user=assigned_user,
                     project=project,
                     role=role,
                 )
-
-                assignment.full_clean()
-
-                assignment.save(force_insert=True)
+                self.object = assignment
 
                 success_url = self.get_success_url()
 
@@ -397,6 +441,8 @@ class AssignmentCreate(
                 project_id=project_pk,
             ).exists():
 
+                logger.warning("Assignment integrity conflict; an assignment already exists.")
+
                 form.add_error(
                     "user",
                     "This user is already assigned "
@@ -416,10 +462,10 @@ class AssignmentCreate(
                 success_url,
             )
 
+        manager = self.get_current_manager()
         self.object = None
-        form.instance = Assignment()
 
-        return self.form_invalid(form)
+        return self.form_invalid(self.rebuild_invalid_form(form, manager))
 
 
 # ==========================================================
@@ -468,15 +514,9 @@ class AssignmentUpdate(
                     role_pk,
                 )
 
-                assignment.role = role
-
-                assignment.full_clean()
-
-                assignment.save(
-                    update_fields=[
-                        "role",
-                        "updated_at",
-                    ],
+                assignment = update_assignment_role(
+                    assignment=assignment,
+                    role=role,
                 )
 
                 success_url = self.get_success_url()
@@ -510,9 +550,13 @@ class AssignmentUpdate(
             lock=False,
         )
 
-        form.instance = self.object
+        refreshed_form = self.rebuild_invalid_form(form, manager)
 
-        return self.form_invalid(form)
+        self.object = self.get_current_assignment(
+            manager, assignment_pk, project_pk, lock=False,
+        )
+
+        return self.form_invalid(refreshed_form)
 
 
 # ==========================================================
@@ -570,7 +614,7 @@ class AssignmentDelete(
                 # Calls validate_deletion() in the model.
                 assignment.delete()
 
-        except ProtectedError:
+        except (ProtectedError, RestrictedError):
 
             form.add_error(
                 None,
@@ -604,4 +648,4 @@ class AssignmentDelete(
             lock=False,
         )
 
-        return self.form_invalid(form)
+        return self.form_invalid(self.rebuild_invalid_form(form, manager))

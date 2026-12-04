@@ -44,6 +44,9 @@ nosetests.xml
 coverage.xml
 *.cover
 .hypothesis/
+htmlcov/
+coverage.xml
+coverage.json
 
 # Distribution / packaging
 .Python
@@ -65,3 +68,22 @@ wheels/
 
 # Jupyter Notebook checkpoints
 .ipynb_checkpoints/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Database backups
+*.sqlite3.*
+*.sqlite3-*
+*.bak
+
+# Temporary development reports
+atomicity_review.txt
+consulta.txt
+modelos.txt
+resultado.txt
+
+# Node.js dependencies
+node_modules/

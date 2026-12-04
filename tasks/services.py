@@ -185,13 +185,27 @@ def _get_persistence_fields(update_fields):
 
         return set(TASK_EDITABLE_FIELDS)
 
-    if isinstance(update_fields, str):
+    if isinstance(update_fields, (str, bytes, bytearray)):
 
         raise ValidationError(
             "Update fields must be a collection of field names."
         )
 
-    fields = set(update_fields)
+    try:
+        iterator = iter(update_fields)
+    except TypeError as error:
+        raise ValidationError(
+            "Update fields must be a collection of field names."
+        ) from error
+
+    fields = set()
+
+    for field in iterator:
+        if not isinstance(field, str):
+            raise ValidationError(
+                "Update fields must contain only field names."
+            )
+        fields.add(field)
 
     invalid_fields = (
         fields - set(TASK_EDITABLE_FIELDS)
@@ -239,6 +253,9 @@ def persist_task(
 
     Returns the persisted task instance.
     """
+
+    if not isinstance(task, Task):
+        raise ValidationError("A Task instance is required.")
 
     is_new = task._state.adding
 
@@ -405,6 +422,9 @@ def delete_task(task: Task) -> None:
     # ======================================================
     # TASK VALIDATION
     # ======================================================
+
+    if not isinstance(task, Task):
+        raise ValidationError("A Task instance is required.")
 
     if task.pk is None or task._state.adding:
 

@@ -1,0 +1,29 @@
+[run]
+branch = True
+
+source =
+    core
+    users
+    roles
+    projects
+    assignments
+    tasks
+    messaging
+
+omit =
+    */migrations/*
+    */tests.py
+    */tests/*
+    */test_*.py
+    */__init__.py
+    */apps.py
+    */core/management/*
+
+[report]
+show_missing = True
+skip_covered = False
+precision = 2
+
+[html]
+directory = htmlcov
+title = JDPROTEAM - Code Coverage Report

@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib.auth.views import LoginView, LogoutView
 
 from django.views.generic import (
@@ -14,17 +16,21 @@ from django.views.generic.detail import SingleObjectMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.contrib.auth.password_validation import validate_password
 
-from django.http import HttpResponseBadRequest, HttpResponseRedirect, HttpResponse
+from django.http import HttpResponseBadRequest, HttpResponseRedirect, HttpResponse, Http404
 
 from django.urls import reverse_lazy
 
 from django.shortcuts import redirect, get_object_or_404
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, transaction, OperationalError
 
 from django.db.models import Sum, Q, Count
 
 from .models import User
+from .services import (
+    change_user_status,
+    UserStatusConflictError,
+)
 
 from .forms import (
     LoginForm,
@@ -50,12 +56,27 @@ from core.permissions import (
     get_accessible_tasks,
     get_manageable_tasks,
     get_updatable_tasks,
+    get_manageable_members,
+)
+
+from django.utils.decorators import method_decorator
+
+from django.views.decorators.debug import (
+    sensitive_post_parameters,
+    sensitive_variables,
+)
+
+from users.security import (
+    validate_current_actor_credentials,
 )
 
 
 # ==========================================================
 # USER FORM PERSISTENCE
 # ==========================================================
+
+
+logger = logging.getLogger(__name__)
 
 
 class UserFormPersistenceMixin:
@@ -76,6 +97,7 @@ class UserFormPersistenceMixin:
             else:
                 form.add_error(None, error)
         else:
+            logger.warning("Account persistence integrity conflict in %s.", type(self).__name__)
             form.add_error(None, "The account could not be saved because of a data integrity conflict.")
 
     def form_valid(self, form):
@@ -83,6 +105,9 @@ class UserFormPersistenceMixin:
             with transaction.atomic():
                 response = super().form_valid(form)
         except (ValidationError, IntegrityError) as error:
+            self.object = None
+            form = self.get_form()
+            form.is_valid()
             self.add_persistence_error(form, error)
             return self.form_invalid(form)
         return response
@@ -92,26 +117,47 @@ class MemberPersistenceMixin:
     """Revalidate member management permissions inside the transaction."""
 
     def get_current_manager(self):
-        actor = User.objects.filter(pk=self.request.user.pk).first()
+
+        actor = User.objects.filter(
+            pk=self.request.user.pk,
+        ).first()
+
         if not can_manage_projects(actor):
-            raise PermissionDenied("An active manager account is required.")
+
+            raise PermissionDenied(
+                "An active manager account is required."
+            )
+
+        validate_current_actor_credentials(
+            actor=self.request.user,
+            current_actor=actor,
+        )
+
         return actor
 
-    def get_current_member(self, pk):
-        actor = self.get_current_manager()
-        members = User.objects.filter(
-            account_type=User.AccountType.MEMBER,
-            is_superuser=False,
-            is_staff=False,
+    def get_current_member(self, pk, *, lock=True):
+
+        current_manager = self.get_current_manager()
+
+        members = get_manageable_members(
+            user=current_manager,
+            queryset=User.objects.all(),
         )
-        if not actor.is_superuser:
-            members = members.filter(created_by=actor)
-        return get_object_or_404(members.select_for_update(), pk=pk)
+
+        if lock:
+
+            members = members.select_for_update()
+
+        return get_object_or_404(
+            members,
+            pk=pk,
+        )
 
 
 # ==========================================================
 # AUTHENTICATION
 # ==========================================================
+
 
 
 class UserLogin(LoginView):
@@ -120,7 +166,18 @@ class UserLogin(LoginView):
     authentication_form = LoginForm
     next_page = reverse_lazy("projects:list")
 
+    http_method_names = [
+        "get",
+        "post",
+        "head",
+        "options",
+    ]
 
+
+@method_decorator(
+    sensitive_post_parameters(),
+    name="dispatch",
+)
 class UserRegister(
     UserFormPersistenceMixin,
     CreateView,
@@ -159,8 +216,13 @@ class UserLogout(LogoutView):
 # ==========================================================
 
 
+@method_decorator(
+    sensitive_post_parameters(),
+    name="dispatch",
+)
 class UserCreate(
     ManagerRequiredMixin,
+    MemberPersistenceMixin,
     UserFormPersistenceMixin,
     CreateView,
 ):
@@ -174,7 +236,7 @@ class UserCreate(
 
         kwargs = super().get_form_kwargs()
 
-        kwargs["manager"] = self.request.user
+        kwargs["manager"] = self.get_current_manager()
 
         return kwargs
 
@@ -192,19 +254,26 @@ class UserUpdate(
     success_url = reverse_lazy("users:list")
 
     def form_valid(self, form):
+        member_pk = self.object.pk
         try:
             with transaction.atomic():
-                member = self.get_current_member(self.object.pk)
+                member = self.get_current_member(member_pk)
                 for field in ("username", "email", "job_title"):
                     setattr(member, field, form.cleaned_data[field])
                 form.instance = member
                 member = form.save()
                 success_url = self.get_success_url()
         except (ValidationError, IntegrityError) as error:
+            self.object = self.get_current_member(member_pk, lock=False)
+            form = self.get_form()
+            form.is_valid()
+            # ModelForm validation mutates its instance; keep context current.
+            self.object = self.get_current_member(member_pk, lock=False)
             self.add_persistence_error(form, error)
             return self.form_invalid(form)
 
         self.object = member
+        form.instance = member
         return HttpResponseRedirect(success_url)
 
 
@@ -227,7 +296,6 @@ class UserList(
 
 class UserStatusUpdate(
     MemberManagementMixin,
-    MemberPersistenceMixin,
     SingleObjectMixin,
     View,
 ):
@@ -241,7 +309,15 @@ class UserStatusUpdate(
 
     def post(self, request, *args, **kwargs):
 
+        # ==================================================
+        # TARGET USER RETRIEVAL
+        # ==================================================
+
         member = self.get_object()
+
+        # ==================================================
+        # ACTION VALIDATION
+        # ==================================================
 
         action = request.POST.get("action")
 
@@ -251,28 +327,78 @@ class UserStatusUpdate(
                 "Invalid action."
             )
 
-        if (
-            action == "deactivate"
-            and member.pk == request.user.pk
-        ):
-
-            return HttpResponseBadRequest(
-                "You cannot deactivate your own account."
-            )
-
-        new_status = action == "activate"
+        # ==================================================
+        # CONTROLLED STATUS TRANSITION
+        # ==================================================
 
         try:
-            with transaction.atomic():
-                current_member = self.get_current_member(member.pk)
-                if current_member.is_active != new_status:
-                    current_member.is_active = new_status
-                    current_member.full_clean()
-                    current_member.save(update_fields=["is_active", "updated_at"])
+
+            change_user_status(
+                actor=request.user,
+                user_id=member.pk,
+                is_active=(action == "activate"),
+                administrative=False,
+            )
+
+        # ==================================================
+        # TARGET AVAILABILITY ERRORS
+        # ==================================================
+
+        except User.DoesNotExist as error:
+
+            raise Http404(
+                "The requested user does not exist."
+            ) from error
+
+        # ==================================================
+        # VALIDATION ERRORS
+        # ==================================================
+
         except ValidationError:
-            return HttpResponseBadRequest("The account status could not be updated.")
-        except IntegrityError:
-            return HttpResponse("The account status conflicts with existing data.", status=409)
+
+            return HttpResponseBadRequest(
+                "The account status could not be updated."
+            )
+
+        # ==================================================
+        # PERSISTENCE CONFLICTS
+        # ==================================================
+
+        except (
+            UserStatusConflictError,
+            IntegrityError,
+        ):
+
+            logger.warning(
+                "Account status persistence conflict."
+            )
+
+            return HttpResponse(
+                "The account status conflicts "
+                "with existing data.",
+                status=409,
+            )
+
+        # ==================================================
+        # DATABASE OPERATION ERRORS
+        # ==================================================
+
+        except OperationalError:
+
+            logger.error(
+                "Database operation failed during "
+                "account status transition."
+            )
+
+            return HttpResponse(
+                "The account status could not be updated "
+                "at this time.",
+                status=503,
+            )
+
+        # ==================================================
+        # SUCCESS RESPONSE
+        # ==================================================
 
         return redirect("users:list")
 
@@ -282,6 +408,10 @@ class UserStatusUpdate(
 # ==========================================================
 
 
+@method_decorator(
+    sensitive_post_parameters(),
+    name="dispatch",
+)
 class UserPasswordUpdate(
     MemberManagementMixin,
     MemberPersistenceMixin,
@@ -301,6 +431,12 @@ class UserPasswordUpdate(
         "options",
     ]
 
+    def get_context_data(self, **kwargs):
+
+        self.object = self.get_object()
+
+        return super().get_context_data(**kwargs)
+
     def get_form_kwargs(self):
 
         kwargs = super().get_form_kwargs()
@@ -311,15 +447,21 @@ class UserPasswordUpdate(
 
         return kwargs
 
+    @sensitive_variables()
     def form_valid(self, form):
+
+        member_pk = self.object.pk
 
         try:
 
             with transaction.atomic():
 
-                current_member = self.get_current_member(self.object.pk)
+                current_member = self.get_current_member(member_pk)
 
-                validate_password(form.cleaned_data["new_password1"], current_member)
+                validate_password(
+                    form.cleaned_data["new_password1"],
+                    current_member,
+                )
                 form.user = current_member
 
                 member = form.save(commit=False)
@@ -331,25 +473,30 @@ class UserPasswordUpdate(
                     ],
                 )
 
-                self.object = member
+                success_url = self.get_success_url()
 
-        except ValidationError as error:
+        except (ValidationError, IntegrityError) as error:
 
-            form.add_error(None, error)
+            self.object = self.get_current_member(member_pk, lock=False)
+
+            # Do not retain the password submission after a failed write.
+            form = self.form_class(user=self.object, data={})
+            form.is_valid()
+
+            if isinstance(error, ValidationError):
+                form.add_error(None, error)
+            else:
+                logger.warning("Password persistence integrity conflict.")
+                form.add_error(
+                    None,
+                    "The password could not be updated "
+                    "because of a data integrity conflict.",
+                )
 
             return self.form_invalid(form)
 
-        except IntegrityError:
-
-            form.add_error(
-                None,
-                "The password could not be updated "
-                "because of a data integrity conflict.",
-            )
-
-            return self.form_invalid(form)
-
-        return super().form_valid(form)
+        self.object = member
+        return HttpResponseRedirect(success_url)
 
 
 # ==========================================================

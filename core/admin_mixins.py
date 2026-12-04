@@ -1,6 +1,7 @@
+
 from django.contrib import admin
 
-from .permissions import is_active_superuser
+from .permissions import can_access_admin
 
 
 # ==========================================================
@@ -16,10 +17,7 @@ class SuperuserAdminMixin:
 
     def has_admin_access(self, request):
 
-        return (
-            is_active_superuser(request.user)
-            and request.user.is_staff
-        )
+        return can_access_admin(request.user)
 
     def has_module_permission(self, request):
 

@@ -1,15 +1,23 @@
+
+import logging
+
 from django.db import IntegrityError, transaction
 
-from django.db.models.deletion import ProtectedError
+from django.db.models.deletion import (
+    ProtectedError,
+    RestrictedError,
+)
 
 from django.urls import reverse_lazy
 
 from django.shortcuts import get_object_or_404
 
 from django.core.exceptions import (
+    NON_FIELD_ERRORS,
     PermissionDenied,
     ValidationError,
 )
+from users.security import validate_current_actor_credentials
 
 from django.http import HttpResponseRedirect
 
@@ -31,6 +39,9 @@ from users.models import User
 
 from .models import Role
 from .forms import RoleForm
+
+
+logger = logging.getLogger(__name__)
 
 
 # ==========================================================
@@ -59,12 +70,23 @@ class RolePersistenceMixin:
                 "You are not allowed to manage roles."
             )
 
+        validate_current_actor_credentials(
+            actor=self.request.user,
+            current_actor=current_user,
+        )
+
         return current_user
 
-    def get_current_role(self, pk):
+    def get_current_role(self, pk, *, lock=True):
+
+        queryset = self.get_queryset()
+
+        if lock:
+
+            queryset = queryset.select_for_update()
 
         return get_object_or_404(
-            self.get_queryset().select_for_update(),
+            queryset,
             pk=pk,
         )
 
@@ -94,12 +116,56 @@ class RolePersistenceMixin:
 
     def add_integrity_error(self, form):
 
+        logger.warning(
+            "Role persistence integrity conflict in %s.",
+            self.__class__.__name__,
+        )
+
         form.add_error(
             None,
             "The operation could not be completed "
             "because of a data integrity conflict. "
             "Please review the information and try again.",
         )
+
+    def rebuild_invalid_form(self, form):
+
+        previous_errors = form.errors.as_data()
+
+        refreshed_form = self.get_form()
+
+        refreshed_form.is_valid()
+
+        for field, field_errors in previous_errors.items():
+
+            target_field = (
+                field
+                if field in refreshed_form.fields
+                and not refreshed_form.fields[field].disabled
+                else None
+            )
+
+            error_key = (
+                target_field
+                if target_field is not None
+                else NON_FIELD_ERRORS
+            )
+
+            for field_error in field_errors:
+
+                current_errors = (
+                    refreshed_form.errors.as_data()
+                    .get(error_key, [])
+                )
+
+                if field_error not in current_errors:
+
+                    refreshed_form.add_error(
+                        target_field,
+                        field_error,
+                    )
+
+        return refreshed_form
 
 
 # ==========================================================
@@ -147,6 +213,9 @@ class RoleCreate(
 
                 role.save(force_insert=True)
 
+                self.object = role
+                form.instance = role
+
                 form.save_m2m()
 
                 success_url = self.get_success_url()
@@ -164,17 +233,21 @@ class RoleCreate(
 
         else:
 
-            self.object = role
-            form.instance = role
-
             return HttpResponseRedirect(
                 success_url,
             )
 
-        self.object = None
-        form.instance = Role()
+        self.validate_superuser()
 
-        return self.form_invalid(form)
+        self.object = None
+
+        refreshed_form = self.rebuild_invalid_form(
+            form,
+        )
+
+        return self.form_invalid(
+            refreshed_form,
+        )
 
 
 # ==========================================================
@@ -263,14 +336,26 @@ class RoleUpdate(
 
         self.validate_superuser()
 
-        self.object = get_object_or_404(
-            self.get_queryset(),
-            pk=role_pk,
+        self.object = self.get_current_role(
+            role_pk,
+            lock=False,
         )
 
-        form.instance = self.object
+        refreshed_form = self.rebuild_invalid_form(
+            form,
+        )
 
-        return self.form_invalid(form)
+        # ModelForm validation may modify its instance.
+        # Recover the persisted object for the view context.
+
+        self.object = self.get_current_role(
+            role_pk,
+            lock=False,
+        )
+
+        return self.form_invalid(
+            refreshed_form,
+        )
 
 
 # ==========================================================
@@ -343,7 +428,7 @@ class RoleDelete(
 
                 current_role.delete()
 
-        except ProtectedError:
+        except (ProtectedError, RestrictedError):
 
             form.add_error(
                 None,
@@ -372,9 +457,15 @@ class RoleDelete(
 
         self.validate_superuser()
 
-        self.object = get_object_or_404(
-            self.get_queryset(),
-            pk=role_pk,
+        self.object = self.get_current_role(
+            role_pk,
+            lock=False,
         )
 
-        return self.form_invalid(form)
+        refreshed_form = self.rebuild_invalid_form(
+            form,
+        )
+
+        return self.form_invalid(
+            refreshed_form,
+        )

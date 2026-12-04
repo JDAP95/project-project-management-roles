@@ -7,6 +7,7 @@ from django.db.models.signals import post_migrate
 from django.dispatch import receiver
 
 from .models import Role
+from django.apps import apps as global_apps
 
 
 # ==========================================================
@@ -18,7 +19,9 @@ from .models import Role
     post_migrate,
     dispatch_uid="roles.create_default_roles",
 )
-def create_default_roles(sender, using, apps, **kwargs):
+def create_default_roles(sender, using, apps=None, **kwargs):
+    if apps is None:
+        apps = global_apps
 
     # ======================================================
     # APPLICATION VALIDATION

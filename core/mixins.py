@@ -20,6 +20,7 @@ from .permissions import (
     get_accessible_chats,
     get_accessible_messages,
     can_create_private_chat,
+    get_manageable_members,
 )
 
 
@@ -65,24 +66,13 @@ class MemberManagementMixin(ManagerRequiredMixin):
     """Restricts member management to their creator or a superuser."""
 
     def get_queryset(self):
-        user = self.request.user
 
-        queryset = super().get_queryset().filter(
-            account_type=User.AccountType.MEMBER,
-            is_superuser=False,
-            is_staff=False,
+        queryset = super().get_queryset()
+
+        return get_manageable_members(
+            user=self.request.user,
+            queryset=queryset,
         )
-
-        if not can_manage_projects(user):
-            return queryset.none()
-
-        if not is_active_superuser(user):
-            queryset = queryset.filter(
-                created_by=user,
-            )
-
-        return queryset
-
 
 # ==========================================================
 # PROJECT PERMISSIONS

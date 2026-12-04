@@ -1,3 +1,5 @@
+import logging
+
 from django.views.generic import (
     ListView,
     DetailView,
@@ -10,9 +12,9 @@ from django.urls import reverse
 from django.shortcuts import get_object_or_404
 from django.utils.functional import cached_property
 from django.db import IntegrityError, transaction
-from django.db.models.deletion import ProtectedError
+from django.db.models.deletion import ProtectedError, RestrictedError
 from django.http import HttpResponseRedirect
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
 
 from core.mixins import (
     TaskAccessMixin,
@@ -32,10 +34,14 @@ from core.permissions import (
 
 from projects.models import Project
 from users.models import User
+from users.security import validate_current_actor_credentials
 
 from .models import Task
 from .forms import TaskForm, TaskProgressForm
 from .services import persist_task, delete_task
+
+
+logger = logging.getLogger(__name__)
 
 
 class TaskPersistenceMixin:
@@ -48,9 +54,22 @@ class TaskPersistenceMixin:
     progress_fields = ("status", "actual_hours")
 
     def get_current_actor(self):
-        user = User.objects.filter(pk=self.request.user.pk).first()
+
+        user = User.objects.filter(
+            pk=self.request.user.pk,
+        ).first()
+
         if not is_active_authenticated_user(user):
-            raise PermissionDenied("An active account is required.")
+
+            raise PermissionDenied(
+                "An active account is required."
+            )
+
+        validate_current_actor_credentials(
+            actor=self.request.user,
+            current_actor=user,
+        )
+
         return user
 
     def get_current_project(self, user, project_id, *, task_pk=None, progress=False, lock=True):
@@ -104,22 +123,45 @@ class TaskPersistenceMixin:
         else:
             form.add_error(None, error)
 
+    def rebuild_invalid_form(self, form, user):
+        previous_errors = form.errors.as_data()
+        kwargs = self.get_form_kwargs()
+        if "user" in kwargs:
+            kwargs["user"] = user
+        refreshed = self.get_form_class()(**kwargs)
+        refreshed.is_valid()
+        for field, errors in previous_errors.items():
+            target = field if field in refreshed.fields and not refreshed.fields[field].disabled else None
+            key = target if target is not None else NON_FIELD_ERRORS
+            for error in errors:
+                if error not in refreshed.errors.as_data().get(key, []):
+                    refreshed.add_error(target, error)
+        return refreshed
+
     def restore_task(self, form, task_pk, project_id, *, progress=False):
         user = self.get_current_actor()
         self.object = self.get_current_task(
             user, task_pk, project_id, progress=progress, lock=False,
         )
-        if hasattr(form, "instance"):
-            form.instance = self.object
+        refreshed = self.rebuild_invalid_form(form, user)
+        if hasattr(refreshed, "instance"):
+            # ModelForm validation can mutate the instance used by the view.
+            user = self.get_current_actor()
+            self.object = self.get_current_task(
+                user, task_pk, project_id, progress=progress, lock=False,
+            )
+        return refreshed
 
-    def persistence_error(self, form, error):
-        if isinstance(error, ProtectedError):
-            form.add_error(None, "This task has protected related records.")
+    def add_persistence_error(self, form, error):
+        if isinstance(error, (ProtectedError, RestrictedError)):
+            form.add_error(None, "This task has protected or restricted related records.")
         elif isinstance(error, ValidationError):
             self.add_validation_errors(form, error)
-        else:
+        elif isinstance(error, IntegrityError):
+            logger.warning("Task persistence integrity conflict in %s.", self.__class__.__name__)
             form.add_error(None, "The operation could not be completed because of a database integrity conflict.")
-        return self.form_invalid(form)
+        else:
+            raise error
 
 
 # ==========================================================
@@ -317,8 +359,8 @@ class TaskCreate(ProjectManagerRequiredMixin, TaskPersistenceMixin, CreateView):
             user = self.get_current_actor()
             self.project = self.get_current_project(user, project_id, lock=False)
             self.object = None
-            form.instance = Task(project=self.project, created_by=user)
-            return self.persistence_error(form, error)
+            self.add_persistence_error(form, error)
+            return self.form_invalid(self.rebuild_invalid_form(form, user))
 
         self.object = task
         form.instance = task
@@ -391,8 +433,9 @@ class TaskUpdate(TaskManagementMixin, TaskPersistenceMixin, UpdateView):
                 task = persist_task(task, update_fields=self.management_fields)
                 success_url = reverse("projects:detail", args=[task.project_id])
         except (ValidationError, IntegrityError) as error:
-            self.restore_task(form, task_pk, project_id)
-            return self.persistence_error(form, error)
+            self.add_persistence_error(form, error)
+            refreshed = self.restore_task(form, task_pk, project_id)
+            return self.form_invalid(refreshed)
 
         self.object = task
         form.instance = task
@@ -462,8 +505,9 @@ class TaskProgressUpdate(TaskProgressMixin, TaskPersistenceMixin, UpdateView):
                 task = persist_task(task, update_fields=self.progress_fields)
                 success_url = reverse("projects:detail", args=[task.project_id])
         except (ValidationError, IntegrityError) as error:
-            self.restore_task(form, task_pk, project_id, progress=True)
-            return self.persistence_error(form, error)
+            self.add_persistence_error(form, error)
+            refreshed = self.restore_task(form, task_pk, project_id, progress=True)
+            return self.form_invalid(refreshed)
 
         self.object = task
         form.instance = task
@@ -521,9 +565,10 @@ class TaskDelete(TaskManagementMixin, TaskPersistenceMixin, DeleteView):
                 task = self.get_current_task(user, task_pk, project_id)
                 success_url = reverse("projects:detail", args=[task.project_id])
                 delete_task(task)
-        except (ProtectedError, ValidationError, IntegrityError) as error:
-            self.restore_task(form, task_pk, project_id)
-            return self.persistence_error(form, error)
+        except (ValidationError, IntegrityError) as error:
+            self.add_persistence_error(form, error)
+            refreshed = self.restore_task(form, task_pk, project_id)
+            return self.form_invalid(refreshed)
 
         self.object = task
         return HttpResponseRedirect(success_url)

@@ -30,6 +30,15 @@ def is_active_superuser(user):
     )
 
 
+def can_access_admin(user):
+    """Checks whether the user can access Django Admin."""
+
+    return (
+        is_active_superuser(user)
+        and user.is_staff
+    )
+
+
 def is_manager(user):
     """Checks whether the user has an active manager account."""
 
@@ -56,6 +65,45 @@ def can_manage_projects(user):
         or is_manager(user)
     )
 
+# ==========================================================
+# MEMBER PERMISSIONS
+# ==========================================================
+
+
+def get_manageable_members(user, queryset):
+    """
+    Returns ordinary members that the user is authorized
+    to manage.
+
+    Business rules:
+        - Only active managers and superusers are authorized.
+        - Target accounts must be ordinary members.
+        - Staff and superuser accounts are excluded.
+        - Managers can only manage their own members.
+        - Superusers can manage all ordinary members.
+        - Both active and inactive members are included.
+
+    Preserves the supplied queryset and does not perform
+    database writes.
+    """
+
+    if not can_manage_projects(user):
+
+        return queryset.none()
+
+    queryset = queryset.filter(
+        account_type=User.AccountType.MEMBER,
+        is_superuser=False,
+        is_staff=False,
+    )
+
+    if not is_active_superuser(user):
+
+        queryset = queryset.filter(
+            created_by=user,
+        )
+
+    return queryset
 
 # ==========================================================
 # PROJECT PERMISSIONS
