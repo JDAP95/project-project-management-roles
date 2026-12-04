@@ -87,3 +87,7 @@ resultado.txt
 
 # Node.js dependencies
 node_modules/
+
+# Deployment archives and local backups
+JDPROTEAM-deployment.zip
+requirements_last.txt

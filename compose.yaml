@@ -1,0 +1,13 @@
+services:
+  web:
+    build: .
+    env_file: .env
+    environment:
+      DJANGO_DB_PATH: /data/db.sqlite3
+    ports:
+      - '127.0.0.1:8000:8000'
+    volumes:
+      - data:/data
+    restart: unless-stopped
+volumes:
+  data:
