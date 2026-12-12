@@ -1,25 +1,5 @@
 import logging
 
-from .models import Project
-from .forms import ProjectForm
-from roles.models import Role
-from tasks.models import Task
-from django.utils import timezone
-from assignments.models import Assignment
-from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView, TemplateView
-from core.mixins import (
-    ActiveUserRequiredMixin,
-    ManagerRequiredMixin,
-    ProjectAccessMixin,
-    ProjectManagementMixin,
-)
-from core.permissions import (
-    can_manage_projects,
-    get_accessible_projects,
-    get_manageable_projects,
-    get_manageable_tasks,
-    get_updatable_tasks,
-)
 from django.urls import reverse_lazy
 from django.db.models import Avg
 from django.db import IntegrityError, transaction
@@ -27,15 +7,25 @@ from django.db.models.deletion import ProtectedError, RestrictedError
 from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponseRedirect
-from users.models import User
+from django.utils import timezone
+from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView, TemplateView
+
 from datetime import timedelta
 from math import ceil
 
+from roles.models import Role
+from tasks.models import Task
+from assignments.models import Assignment
+
+from core.mixins import ActiveUserRequiredMixin, ManagerRequiredMixin, ProjectAccessMixin, ProjectManagementMixin
+from core.permissions import can_manage_projects, get_accessible_projects, get_manageable_projects, get_manageable_tasks, get_updatable_tasks
+from users.models import User
+from users.security import validate_current_actor_credentials
+
+from .models import Project
+from .forms import ProjectForm
 from .services import create_project
 
-from users.security import (
-    validate_current_actor_credentials,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -53,46 +43,24 @@ class ProjectDetail(ProjectAccessMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-
         user = self.request.user
         project = self.object
 
         # Project members
-        context["members"] = Assignment.objects.filter(
-            project=project
-        ).select_related("user", "role")
+        context["members"] = Assignment.objects.filter(project=project).select_related("user", "role")
 
         # Project tasks
-        tasks = Task.objects.filter(
-            project=project
-        ).select_related(
-            "assigned_to",
-            "created_by",
-        )
-
+        tasks = Task.objects.filter(project=project).select_related("assigned_to", "created_by")
         context["tasks"] = tasks
 
         # Project management permissions
-        context["can_manage_project"] = get_manageable_projects(
-            user=user,
-            queryset=Project.objects.filter(pk=project.pk),
-        ).exists()
+        context["can_manage_project"] = get_manageable_projects(user=user, queryset=Project.objects.filter(pk=project.pk)).exists()
 
         # Task management permissions
-        context["manageable_task_ids"] = set(
-            get_manageable_tasks(
-                user=user,
-                queryset=tasks,
-            ).values_list("pk", flat=True)
-        )
+        context["manageable_task_ids"] = set(get_manageable_tasks(user=user, queryset=tasks).values_list("pk", flat=True))
 
         # Task progress permissions
-        context["updatable_task_ids"] = set(
-            get_updatable_tasks(
-                user=user,
-                queryset=tasks,
-            ).values_list("pk", flat=True)
-        )
+        context["updatable_task_ids"] = set(get_updatable_tasks(user=user, queryset=tasks).values_list("pk", flat=True))
 
         return context
 
@@ -101,36 +69,21 @@ class ProjectPersistenceMixin:
     http_method_names = ["get", "post", "head", "options"]
 
     def get_current_manager(self):
-
-        user = User.objects.filter(
-            pk=self.request.user.pk,
-        ).first()
+        user = User.objects.filter(pk=self.request.user.pk).first()
 
         if not can_manage_projects(user):
+            raise PermissionDenied("You are not allowed to manage projects.")
 
-            raise PermissionDenied(
-                "You are not allowed to manage projects."
-            )
-
-        validate_current_actor_credentials(
-            actor=self.request.user,
-            current_actor=user,
-        )
+        validate_current_actor_credentials(actor=self.request.user, current_actor=user)
 
         return user
 
     def get_current_project(self, user, pk, *, lock=True):
         queryset = Project.objects.all()
+
         if lock:
             queryset = queryset.select_for_update()
-        return get_object_or_404(
-            queryset.filter(
-                pk__in=get_manageable_projects(
-                    user=user, queryset=Project.objects.all(),
-                ).values("pk")
-            ),
-            pk=pk,
-        )
+        return get_object_or_404(queryset.filter(pk__in=get_manageable_projects(user=user, queryset=Project.objects.all()).values("pk")), pk=pk)
 
     def add_validation_errors(self, form, error):
         if hasattr(error, "error_dict"):
@@ -175,113 +128,52 @@ class ProjectCreate(ManagerRequiredMixin, ProjectPersistenceMixin, CreateView):
         return kwargs
 
     def form_valid(self, form):
-
         try:
-
             with transaction.atomic():
-
                 user = self.get_current_manager()
-
-                project = create_project(
-                    project=form.save(commit=False),
-                    user=user,
-                )
-
+                project = create_project(project=form.save(commit=False), user=user)
                 self.object = project
                 form.instance = project
-
                 form.save_m2m()
-
                 success_url = self.get_success_url()
-
         except ValidationError as error:
-
-            self.add_validation_errors(
-                form,
-                error,
-            )
-
+            self.add_validation_errors(form, error)
         except IntegrityError:
-
             self.add_integrity_error(form)
-
         else:
-
-            return HttpResponseRedirect(
-                success_url,
-            )
+            return HttpResponseRedirect(success_url)
 
         user = self.get_current_manager()
-
         self.object = None
 
-        return self.form_invalid(
-            self.rebuild_invalid_form(
-                form,
-                user=user,
-            )
-        )
+        return self.form_invalid(self.rebuild_invalid_form(form, user=user))
 
 
-class ProjectUpdate(
-    ProjectManagementMixin,
-    ProjectPersistenceMixin,
-    UpdateView,
-):
-
+class ProjectUpdate(ProjectManagementMixin, ProjectPersistenceMixin, UpdateView):
     model = Project
     form_class = ProjectForm
     template_name = "projects/project_form.html"
     success_url = reverse_lazy("projects:list")
 
     def form_valid(self, form):
-
         project_pk = self.object.pk
-        fields = (
-            "name",
-            "description",
-            "status",
-            "start_date",
-            "end_date",
-            "estimated_hours",
-            "actual_hours",
-        )
+        fields = ("name", "description", "status", "start_date", "end_date", "estimated_hours", "actual_hours")
 
         try:
-
             with transaction.atomic():
-
                 user = self.get_current_manager()
-
                 project = self.get_current_project(user, project_pk)
 
                 for field in fields:
-
-                    setattr(
-                        project,
-                        field,
-                        form.cleaned_data[field],
-                    )
+                    setattr(project, field, form.cleaned_data[field])
 
                 project.full_clean()
-
-                project.save(
-                    update_fields=[
-                        *fields,
-                        "updated_at",
-                    ],
-                )
-
+                project.save(update_fields=[*fields,"updated_at"])
                 success_url = self.get_success_url()
-
         except ValidationError as error:
-
             self.add_validation_errors(form, error)
-
         except IntegrityError:
-
             self.add_integrity_error(form)
-
         else:
             self.object = project
             form.instance = project
@@ -292,6 +184,7 @@ class ProjectUpdate(
         refreshed_form = self.rebuild_invalid_form(form, user=user)
         # ModelForm validation mutates its instance; restore the view object.
         self.object = self.get_current_project(user, project_pk, lock=False)
+
         return self.form_invalid(refreshed_form)
 
 
@@ -318,9 +211,7 @@ class ProjectDelete(ProjectManagementMixin, ProjectPersistenceMixin, DeleteView)
             self.object = project
             return HttpResponseRedirect(success_url)
 
-        self.object = self.get_current_project(
-            self.get_current_manager(), project_pk, lock=False,
-        )
+        self.object = self.get_current_project(self.get_current_manager(), project_pk, lock=False)
         return self.form_invalid(self.rebuild_invalid_form(form))
 
 
@@ -333,14 +224,11 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         project = self.object
-
         tasks = project.tasks.all()
         members = project.assignments.select_related("user")
-
         today = timezone.localdate()
 
         # ---------- KPIs ----------
-
         total_tasks = tasks.count()
         completed = tasks.filter(status=Task.Status.DONE).count()
         in_progress = tasks.filter(status=Task.Status.IN_PROGRESS).count()
@@ -358,51 +246,29 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
         })
 
         # ---------- Hours ----------
-
-        total_estimated = sum(
-            task.estimated_hours or 0
-            for task in tasks
-        )
-
-        total_actual = sum(
-            task.actual_hours or 0
-            for task in tasks
-        )
-
-        hours_progress = (
-            round((total_actual / total_estimated) * 100)
-            if total_estimated else 0
-        )
+        total_estimated = sum(task.estimated_hours or 0 for task in tasks)
+        total_actual = sum(task.actual_hours or 0 for task in tasks)
+        hours_progress = (round((total_actual / total_estimated) * 100) if total_estimated else 0)
 
         context.update({
             "total_estimated": total_estimated,
             "total_actual": total_actual,
             "hours_progress": hours_progress,
-            "hours_progress_width": max(
-                0, min(100, hours_progress)
-            ),
+            "hours_progress_width": max(0, min(100, hours_progress)),
         })
 
         # ---------- Overdue ----------
-
-        overdue = tasks.filter(
-            due_date__lt=today
-        ).exclude(
-            status=Task.Status.DONE
-        ).count()
+        overdue = tasks.filter(due_date__lt=today).exclude(status=Task.Status.DONE).count()
 
         context["overdue_tasks"] = overdue
 
         # ---------- Health ----------
-
         if overdue > 0:
             health = "CRITICAL"
             health_color = "red"
-
         elif total_actual > total_estimated and total_estimated > 0:
             health = "AT RISK"
             health_color = "yellow"
-
         else:
             health = "HEALTHY"
             health_color = "green"
@@ -413,21 +279,14 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
         })
 
         # ---------- Deviation ----------
-
         progress_tasks = project.progress or 0
-
-        project_progress_width = max(
-            0, min(100, progress_tasks)
-        )
-
+        project_progress_width = max(0, min(100, progress_tasks))
         deviation = hours_progress - progress_tasks
 
         if abs(deviation) <= 10:
             deviation_status = "balanced"
-
         elif deviation > 10:
             deviation_status = "over_hours"
-
         else:
             deviation_status = "behind_hours"
 
@@ -437,105 +296,51 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
         })
 
         # ---------- User Productivity ----------
-
         productivity = {}
 
         for member in members:
-            user_tasks = tasks.filter(
-                assigned_to=member.user
-            )
-
+            user_tasks = tasks.filter(assigned_to=member.user)
             productivity[member.user] = {
                 "total": user_tasks.count(),
-                "completed": user_tasks.filter(
-                    status=Task.Status.DONE
-                ).count(),
+                "completed": user_tasks.filter(status=Task.Status.DONE).count(),
             }
 
         context["productivity"] = productivity
 
         # ---------- Team Productivity ----------
-
-        team_productivity = project.assignments.aggregate(
-            Avg("user__productivity_score")
-        )["user__productivity_score__avg"] or 0
-
+        team_productivity = project.assignments.aggregate(Avg("user__productivity_score"))["user__productivity_score__avg"] or 0
         team_productivity = round(team_productivity, 1)
 
         context.update({
             "team_productivity": team_productivity,
-            "team_productivity_width": max(
-                0, min(100, team_productivity)
-            ),
+            "team_productivity_width": max(0, min(100, team_productivity)),
         })
 
         # ---------- Chart Data ----------
-
         # Tasks by status
-
-        context["tasks_by_status_labels"] = [
-            "To Do",
-            "In Progress",
-            "Blocked",
-            "Done",
-        ]
-
-        context["tasks_by_status_data"] = [
-            pending,
-            in_progress,
-            blocked,
-            completed,
-        ]
+        context["tasks_by_status_labels"] = ["To Do", "In Progress", "Blocked", "Done"]
+        context["tasks_by_status_data"] = [pending, in_progress, blocked, completed]
 
         # Project progress
-
-        context["progress_labels"] = [
-            "Completed",
-            "Remaining",
-        ]
-
-        context["progress_data"] = [
-            project_progress_width,
-            100 - project_progress_width,
-        ]
+        context["progress_labels"] = ["Completed", "Remaining"]
+        context["progress_data"] = [project_progress_width, 100 - project_progress_width]
 
         # ---------- Burndown ----------
-
         burn_labels = []
         burn_remaining = []
 
         if project.start_date and project.end_date:
-
-            days = (
-                project.end_date - project.start_date
-            ).days + 1
+            days = (project.end_date - project.start_date).days + 1
 
             # Sample at most 366 points, including both endpoints.
             point_count = min(max(days, 0), 366)
-            offsets = (
-                [0] if point_count == 1 else
-                [i * (days - 1) // (point_count - 1) for i in range(point_count)]
-            )
+            offsets = ([0] if point_count == 1 else [i * (days - 1) // (point_count - 1) for i in range(point_count)])
 
             for i in offsets:
-
                 day = project.start_date + timedelta(days=i)
-
-                burn_labels.append(
-                    day.strftime("%d %b")
-                )
-
-                actual_until_day = sum(
-                    task.actual_hours or 0
-                    for task in tasks
-                    if timezone.localdate(task.updated_at) <= day
-                )
-
-                remaining = max(
-                    total_estimated - actual_until_day,
-                    0,
-                )
-
+                burn_labels.append(day.strftime("%d %b"))
+                actual_until_day = sum(task.actual_hours or 0 for task in tasks if timezone.localdate(task.updated_at) <= day)
+                remaining = max(total_estimated - actual_until_day, 0)
                 burn_remaining.append(float(remaining))
 
         context.update({
@@ -544,24 +349,13 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
         })
 
         # ---------- Timeline ----------
-
-        context["timeline"] = {
-            "start": project.start_date,
-            "end": project.end_date,
-            "today": today,
-        }
+        context["timeline"] = {"start": project.start_date, "end": project.end_date, "today": today}
 
         # ---------- Member Ranking ----------
-
         ranking = []
 
         for user, data in productivity.items():
-
-            completion_rate = (
-                (data["completed"] / data["total"]) * 100
-                if data["total"] > 0 else 0
-            )
-
+            completion_rate = ((data["completed"] / data["total"]) * 100 if data["total"] > 0 else 0)
             ranking.append({
                 "user": user,
                 "rate": round(completion_rate, 1),
@@ -569,88 +363,39 @@ class ProjectDashboard(ProjectAccessMixin, DetailView):
                 "total_tasks": data["total"],
             })
 
-        ranking.sort(
-            key=lambda item: item["rate"],
-            reverse=True,
-        )
+        ranking.sort(key=lambda item: item["rate"], reverse=True)
 
         context["ranking"] = ranking
 
         # ---------- Weekly Velocity ----------
-
         last_week = timezone.now() - timedelta(days=7)
-
-        velocity = tasks.filter(
-            status=Task.Status.DONE,
-            completed_at__gte=last_week,
-            completed_at__lte=timezone.now(),
-        ).count()
+        velocity = tasks.filter(status=Task.Status.DONE, completed_at__gte=last_week, completed_at__lte=timezone.now()).count()
 
         context["velocity"] = velocity
 
         # ---------- Predicted Completion ----------
-
         predicted_date = None
 
         if total_tasks > 0 and completed == total_tasks:
-
             predicted_date = today
-
-        elif (
-            project.start_date
-            and project.start_date <= today
-            and total_tasks > 0
-            and completed > 0
-        ):
-
-            days_passed = max(
-                (today - project.start_date).days,
-                1,
-            )
-
+        elif (project.start_date and project.start_date <= today and total_tasks > 0 and completed > 0):
+            days_passed = max((today - project.start_date).days, 1)
             daily_velocity = completed / days_passed
-
             remaining_tasks = total_tasks - completed
-
             days_needed = remaining_tasks / daily_velocity
-
-            predicted_date = today + timedelta(
-                days=ceil(days_needed)
-            )
+            predicted_date = today + timedelta(days=ceil(days_needed))
 
         context["predicted_date"] = predicted_date
 
         # ---------- Member Badges ----------
-
         badges = {}
-
-        eligible_members = [
-            member
-            for member in ranking
-            if member["completed_tasks"] > 0
-        ]
+        eligible_members = [member for member in ranking if member["completed_tasks"] > 0]
 
         if eligible_members:
-
-            top_completed = max(
-                eligible_members,
-                key=lambda item: item["completed_tasks"],
-            )
-
-            badges.setdefault(
-                top_completed["user"].id,
-                [],
-            ).append("🏆 Finisher")
-
-            top_ratio = max(
-                eligible_members,
-                key=lambda item: item["rate"],
-            )
-
-            badges.setdefault(
-                top_ratio["user"].id,
-                [],
-            ).append("⚡ Fast Closer")
+            top_completed = max(eligible_members, key=lambda item: item["completed_tasks"])
+            badges.setdefault(top_completed["user"].id, []).append("🏆 Finisher")
+            top_ratio = max(eligible_members, key=lambda item: item["rate"])
+            badges.setdefault(top_ratio["user"].id, []).append("⚡ Fast Closer")
 
         context["badges"] = badges
 
@@ -669,26 +414,17 @@ class GlobalDashboard(ActiveUserRequiredMixin, TemplateView):
         today = timezone.localdate()
 
         projects = get_accessible_projects(user=user, queryset=Project.objects.all())
-        context["available_roles"] = Role.objects.filter(
-            assignments__user=user,
-            assignments__project__in=projects,
-        ).distinct().order_by("name")
+        context["available_roles"] = Role.objects.filter(assignments__user=user, assignments__project__in=projects).distinct().order_by("name")
 
         if status_filter:
             valid_statuses = Project.Status.values
-            projects = (
-                projects.filter(status=status_filter)
-                if status_filter in valid_statuses else projects.none()
-            )
+            projects = (projects.filter(status=status_filter) if status_filter in valid_statuses else projects.none())
 
         if role_filter:
             if len(role_filter) > Role._meta.get_field("code").max_length:
                 projects = projects.none()
             else:
-                projects = projects.filter(
-                    assignments__user=user,
-                    assignments__role__code=role_filter,
-                ).distinct()
+                projects = projects.filter(assignments__user=user, assignments__role__code=role_filter).distinct()
 
         portfolio_data = []
         total_tasks_global = completed_global = pending_global = in_progress_global = overdue_global = 0
@@ -714,9 +450,7 @@ class GlobalDashboard(ActiveUserRequiredMixin, TemplateView):
             else:
                 alert_color = "green"
 
-            team_productivity = project.assignments.aggregate(
-                Avg("user__productivity_score")
-            )["user__productivity_score__avg"] or 0
+            team_productivity = project.assignments.aggregate(Avg("user__productivity_score"))["user__productivity_score__avg"] or 0
 
             portfolio_data.append({
                 "project": project,
@@ -740,35 +474,16 @@ class GlobalDashboard(ActiveUserRequiredMixin, TemplateView):
             total_actual_hours += total_act_hours
 
         # Ordenar por riesgo (overdue y progreso)
-        portfolio_data_sorted = sorted(
-            portfolio_data,
-            key=lambda x: (x["overdue_tasks"], -x["progress"]),
-            reverse=True
-        )
+        portfolio_data_sorted = sorted(portfolio_data, key=lambda x: (x["overdue_tasks"], -x["progress"]), reverse=True)
 
         # Datos para gráficas
         # Chart data
         context["portfolio"] = portfolio_data_sorted
-
-        context["portfolio_labels"] = [
-            p["project"].name for p in portfolio_data_sorted
-        ]
-
-        context["portfolio_progress"] = [
-            p["progress"] for p in portfolio_data_sorted
-        ]
-
-        context["portfolio_overdue"] = [
-            p["overdue_tasks"] for p in portfolio_data_sorted
-        ]
-
-        context["portfolio_productivity"] = [
-            p["team_productivity"] for p in portfolio_data_sorted
-        ]
-
-        context["portfolio_alerts"] = [
-            p["alert_color"] for p in portfolio_data_sorted
-]
+        context["portfolio_labels"] = [p["project"].name for p in portfolio_data_sorted]
+        context["portfolio_progress"] = [p["progress"] for p in portfolio_data_sorted]
+        context["portfolio_overdue"] = [p["overdue_tasks"] for p in portfolio_data_sorted]
+        context["portfolio_productivity"] = [p["team_productivity"] for p in portfolio_data_sorted]
+        context["portfolio_alerts"] = [p["alert_color"] for p in portfolio_data_sorted]
 
         # KPIs agregados
         context.update({

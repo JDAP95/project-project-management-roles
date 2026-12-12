@@ -16,27 +16,21 @@ class SuperuserAdminMixin:
     """
 
     def has_admin_access(self, request):
-
         return can_access_admin(request.user)
 
     def has_module_permission(self, request):
-
         return self.has_admin_access(request)
 
     def has_view_permission(self, request, obj=None):
-
         return self.has_admin_access(request)
 
     def has_add_permission(self, request):
-
         return self.has_admin_access(request)
 
     def has_change_permission(self, request, obj=None):
-
         return self.has_admin_access(request)
 
     def has_delete_permission(self, request, obj=None):
-
         return self.has_admin_access(request)
 
 
@@ -51,7 +45,6 @@ class NoBulkActionsAdminMixin:
     """
 
     def get_actions(self, request):
-
         return {}
 
 
@@ -62,20 +55,16 @@ class NoBulkActionsAdminMixin:
 
 class ReadOnlyAdminMixin:
     """
-    Prevents administrative creation, modification
-    and deletion of records.
+    Prevents administrative creation, modification and deletion of records.
     """
 
     def has_add_permission(self, request):
-
         return False
 
     def has_change_permission(self, request, obj=None):
-
         return False
 
     def has_delete_permission(self, request, obj=None):
-
         return False
 
 
@@ -84,15 +73,9 @@ class ReadOnlyAdminMixin:
 # ==========================================================
 
 
-class SuperuserModelAdmin(
-    NoBulkActionsAdminMixin,
-    SuperuserAdminMixin,
-    admin.ModelAdmin,
-):
+class SuperuserModelAdmin(NoBulkActionsAdminMixin, SuperuserAdminMixin, admin.ModelAdmin):
     """
-    Base administrative class for models that can be
-    managed exclusively by active superusers.
-
+    Base administrative class for models that can be managed exclusively by active superusers.
     Bulk actions are disabled by default.
     """
 
@@ -104,10 +87,7 @@ class SuperuserModelAdmin(
 # ==========================================================
 
 
-class ReadOnlyModelAdmin(
-    ReadOnlyAdminMixin,
-    SuperuserModelAdmin,
-):
+class ReadOnlyModelAdmin(ReadOnlyAdminMixin, SuperuserModelAdmin):
     """
     Base administrative class for models that can only
     be viewed by active superusers.

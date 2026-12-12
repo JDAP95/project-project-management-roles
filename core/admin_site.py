@@ -19,5 +19,4 @@ class JDProTeamAdminSite(AdminSite):
     login_form = JDProTeamAdminAuthenticationForm
 
     def has_permission(self, request):
-
         return can_access_admin(request.user)

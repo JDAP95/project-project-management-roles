@@ -8,9 +8,7 @@ Django version: 6.0.2.
 """
 
 import os
-
 from pathlib import Path
-
 from django.core.exceptions import ImproperlyConfigured
 
 
@@ -28,7 +26,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 def env_bool(name, default=False):
-
     value = os.environ.get(name)
 
     if value is None:
@@ -42,13 +39,10 @@ def env_bool(name, default=False):
     if value in ("false", "0", "no", "off"):
         return False
 
-    raise ImproperlyConfigured(
-        f"Invalid boolean value for {name}."
-    )
+    raise ImproperlyConfigured(f"Invalid boolean value for {name}.")
 
 
 def env_list(name, default=""):
-
     return [
         value.strip()
         for value in os.environ.get(name, default).split(",")
@@ -61,20 +55,12 @@ def env_list(name, default=""):
 # ==========================================================
 
 
-DEBUG = env_bool(
-    "DJANGO_DEBUG",
-    default=False,
-)
+DEBUG = env_bool("DJANGO_DEBUG", default=False)
 
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY",
-    "",
-)
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 
 if not SECRET_KEY.strip():
-    raise ImproperlyConfigured(
-        "The DJANGO_SECRET_KEY environment variable is required."
-    )
+    raise ImproperlyConfigured("The DJANGO_SECRET_KEY environment variable is required.")
 
 
 ALLOWED_HOSTS = env_list(
@@ -83,14 +69,10 @@ ALLOWED_HOSTS = env_list(
 )
 
 if not DEBUG and not ALLOWED_HOSTS:
-    raise ImproperlyConfigured(
-        "DJANGO_ALLOWED_HOSTS is required in production."
-    )
+    raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS is required in production.")
 
 
-CSRF_TRUSTED_ORIGINS = env_list(
-    "DJANGO_CSRF_TRUSTED_ORIGINS",
-)
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 
 # ==========================================================

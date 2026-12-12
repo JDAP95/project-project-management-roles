@@ -1,13 +1,6 @@
 import logging
 
-from django.views.generic import (
-    ListView,
-    DetailView,
-    CreateView,
-    UpdateView,
-    DeleteView,
-)
-
+from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
 from django.urls import reverse
 from django.shortcuts import get_object_or_404
 from django.utils.functional import cached_property
@@ -16,21 +9,8 @@ from django.db.models.deletion import ProtectedError, RestrictedError
 from django.http import HttpResponseRedirect
 from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
 
-from core.mixins import (
-    TaskAccessMixin,
-    TaskManagementMixin,
-    TaskProgressMixin,
-    ProjectManagerRequiredMixin,
-)
-
-from core.permissions import (
-    is_active_authenticated_user,
-    get_accessible_projects,
-    get_manageable_projects,
-    get_manageable_tasks,
-    get_updatable_tasks,
-    get_task_assignable_users,
-)
+from core.mixins import TaskAccessMixin, TaskManagementMixin, TaskProgressMixin, ProjectManagerRequiredMixin
+from core.permissions import is_active_authenticated_user, get_accessible_projects, get_manageable_projects, get_manageable_tasks, get_updatable_tasks, get_task_assignable_users
 
 from projects.models import Project
 from users.models import User
@@ -40,50 +20,31 @@ from .models import Task
 from .forms import TaskForm, TaskProgressForm
 from .services import persist_task, delete_task
 
-
 logger = logging.getLogger(__name__)
 
 
 class TaskPersistenceMixin:
     """Shared helpers for authorized task persistence."""
 
-    management_fields = (
-        "title", "description", "status", "priority",
-        "estimated_hours", "actual_hours", "due_date", "assigned_to",
-    )
+    management_fields = ("title", "description", "status", "priority", "estimated_hours", "actual_hours", "due_date", "assigned_to")
     progress_fields = ("status", "actual_hours")
 
     def get_current_actor(self):
-
-        user = User.objects.filter(
-            pk=self.request.user.pk,
-        ).first()
+        user = User.objects.filter(pk=self.request.user.pk).first()
 
         if not is_active_authenticated_user(user):
+            raise PermissionDenied("An active account is required.")
 
-            raise PermissionDenied(
-                "An active account is required."
-            )
-
-        validate_current_actor_credentials(
-            actor=self.request.user,
-            current_actor=user,
-        )
+        validate_current_actor_credentials(actor=self.request.user, current_actor=user)
 
         return user
 
     def get_current_project(self, user, project_id, *, task_pk=None, progress=False, lock=True):
         if progress:
-            allowed_tasks = get_updatable_tasks(
-                user=user, queryset=Task.objects.all(),
-            ).filter(pk=task_pk, project_id=project_id)
-            allowed_projects = Project.objects.filter(
-                pk__in=allowed_tasks.values("project_id"),
-            )
+            allowed_tasks = get_updatable_tasks(user=user, queryset=Task.objects.all()).filter(pk=task_pk, project_id=project_id)
+            allowed_projects = Project.objects.filter(pk__in=allowed_tasks.values("project_id"))
         else:
-            allowed_projects = get_manageable_projects(
-                user=user, queryset=Project.objects.all(),
-            )
+            allowed_projects = get_manageable_projects(user=user, queryset=Project.objects.all())
 
         queryset = Project.objects.filter(pk__in=allowed_projects.values("pk"))
         if lock:
@@ -91,28 +52,20 @@ class TaskPersistenceMixin:
         return get_object_or_404(queryset, pk=project_id)
 
     def get_current_task(self, user, task_pk, project_id, *, progress=False, lock=True):
-        project = self.get_current_project(
-            user, project_id, task_pk=task_pk, progress=progress, lock=lock,
-        )
+        project = self.get_current_project(user, project_id, task_pk=task_pk, progress=progress, lock=lock)
         scope = get_updatable_tasks if progress else get_manageable_tasks
         allowed = scope(user=user, queryset=Task.objects.all())
         queryset = Task.objects.filter(pk__in=allowed.values("pk"))
         if lock:
             queryset = queryset.select_for_update()
-        task = get_object_or_404(
-            queryset,
-            pk=task_pk,
-            project_id=project.pk,
-        )
+        task = get_object_or_404(queryset, pk=task_pk, project_id=project.pk)
         task.project = project
         return task
 
     def validate_assignee(self, user, task, previous_id=None):
         if task.assigned_to_id is None or task.assigned_to_id == previous_id:
             return
-        if not get_task_assignable_users(user=user, project=task.project).filter(
-            pk=task.assigned_to_id,
-        ).exists():
+        if not get_task_assignable_users(user=user, project=task.project).filter(pk=task.assigned_to_id).exists():
             raise ValidationError({"assigned_to": "This user is no longer available for task assignment."})
 
     def add_validation_errors(self, form, error):
@@ -147,9 +100,7 @@ class TaskPersistenceMixin:
         if hasattr(refreshed, "instance"):
             # ModelForm validation can mutate the instance used by the view.
             user = self.get_current_actor()
-            self.object = self.get_current_task(
-                user, task_pk, project_id, progress=progress, lock=False,
-            )
+            self.object = self.get_current_task(user, task_pk, project_id, progress=progress, lock=False)
         return refreshed
 
     def add_persistence_error(self, form, error):
@@ -170,81 +121,42 @@ class TaskPersistenceMixin:
 
 
 class TaskList(TaskAccessMixin, ListView):
-
     model = Task
     template_name = "tasks/task_list.html"
     context_object_name = "tasks"
 
     def get_project_filter(self):
-
         project_id = self.request.GET.get("project")
-
         if not project_id:
             return None
 
         try:
             project_id = int(project_id)
-
             if 0 < project_id <= 9223372036854775807:
                 return project_id
-
         except (ValueError, TypeError):
             pass
 
         return None
 
     def get_queryset(self):
-
-        queryset = super().get_queryset().select_related(
-            "project",
-            "assigned_to",
-            "created_by",
-        )
-
+        queryset = super().get_queryset().select_related("project", "assigned_to", "created_by")
         project_id = self.get_project_filter()
 
         if project_id is not None:
-            queryset = queryset.filter(
-                project_id=project_id,
-            )
+            queryset = queryset.filter(project_id=project_id)
 
-        return queryset.order_by(
-            "project__name",
-            "-created_at",
-            "-pk",
-        )
+        return queryset.order_by("project__name", "-created_at", "-pk")
 
     def get_context_data(self, **kwargs):
-
         context = super().get_context_data(**kwargs)
-
         user = self.request.user
 
-        context["projects"] = get_accessible_projects(
-            user=user,
-            queryset=Project.objects.all(),
-        ).order_by("name")
-
-        context["manageable_projects"] = get_manageable_projects(
-            user=user,
-            queryset=Project.objects.all(),
-        ).order_by("name")
-
+        context["projects"] = get_accessible_projects(user=user, queryset=Project.objects.all()).order_by("name")
+        context["manageable_projects"] = get_manageable_projects(user=user, queryset=Project.objects.all()).order_by("name")
         context["project_filter"] = self.get_project_filter()
-
-        context["manageable_task_ids"] = set(
-            get_manageable_tasks(
-                user=user,
-                queryset=self.object_list,
-            ).values_list("pk", flat=True)
-        )
-
-        context["updatable_task_ids"] = set(
-            get_updatable_tasks(
-                user=user,
-                queryset=self.object_list,
-            ).values_list("pk", flat=True)
-        )
+        context["manageable_task_ids"] = set(get_manageable_tasks(user=user, queryset=self.object_list).values_list("pk", flat=True))
+        context["updatable_task_ids"] = set(get_updatable_tasks(user=user, queryset=self.object_list).values_list("pk", flat=True))
 
         return context
 
@@ -255,40 +167,21 @@ class TaskList(TaskAccessMixin, ListView):
 
 
 class TaskDetail(TaskAccessMixin, DetailView):
-
     model = Task
     template_name = "tasks/task_detail.html"
     context_object_name = "task"
 
     def get_queryset(self):
-
-        return super().get_queryset().select_related(
-            "project",
-            "assigned_to",
-            "created_by",
-        )
+        return super().get_queryset().select_related("project", "assigned_to", "created_by")
 
     def get_context_data(self, **kwargs):
-
         context = super().get_context_data(**kwargs)
-
         user = self.request.user
-
-        queryset = Task.objects.filter(
-            pk=self.object.pk,
-        )
+        queryset = Task.objects.filter(pk=self.object.pk)
 
         context["project"] = self.object.project
-
-        context["can_manage_task"] = get_manageable_tasks(
-            user=user,
-            queryset=queryset,
-        ).exists()
-
-        context["can_update_progress"] = get_updatable_tasks(
-            user=user,
-            queryset=queryset,
-        ).exists()
+        context["can_manage_task"] = get_manageable_tasks(user=user, queryset=queryset).exists()
+        context["can_update_progress"] = get_updatable_tasks(user=user, queryset=queryset).exists()
 
         return context
 
@@ -303,42 +196,27 @@ class TaskCreate(ProjectManagerRequiredMixin, TaskPersistenceMixin, CreateView):
     model = Task
     template_name = "tasks/task_form.html"
     form_class = TaskForm
-
-    http_method_names = [
-        "get",
-        "post",
-        "head",
-        "options",
-    ]
+    http_method_names = ["get", "post", "head", "options"]
 
     @cached_property
     def project(self):
-
         return get_object_or_404(
-            get_manageable_projects(
-                user=self.request.user,
-                queryset=Project.objects.all(),
-            ),
+            get_manageable_projects(user=self.request.user, queryset=Project.objects.all()),
             pk=self.kwargs["pk"],
         )
 
     def get_project(self):
-
         return self.project
 
     def get_form_kwargs(self):
-
         kwargs = super().get_form_kwargs()
-
         kwargs["user"] = self.request.user
         kwargs["project"] = self.project
 
         return kwargs
 
     def get_context_data(self, **kwargs):
-
         context = super().get_context_data(**kwargs)
-
         context["project"] = self.project
 
         return context
@@ -367,11 +245,7 @@ class TaskCreate(ProjectManagerRequiredMixin, TaskPersistenceMixin, CreateView):
         return HttpResponseRedirect(success_url)
 
     def get_success_url(self):
-
-        return reverse(
-            "projects:detail",
-            args=[self.project.pk],
-        )
+        return reverse("projects:detail", args=[self.project.pk])
 
 
 # ==========================================================
@@ -380,41 +254,23 @@ class TaskCreate(ProjectManagerRequiredMixin, TaskPersistenceMixin, CreateView):
 
 
 class TaskUpdate(TaskManagementMixin, TaskPersistenceMixin, UpdateView):
-
     model = Task
     template_name = "tasks/task_form.html"
     form_class = TaskForm
-
-    http_method_names = [
-        "get",
-        "post",
-        "head",
-        "options",
-    ]
+    http_method_names = ["get", "post", "head", "options"]
 
     def get_queryset(self):
-
-        return super().get_queryset().select_related(
-            "project",
-            "assigned_to",
-            "created_by",
-        ).filter(
-            project_id=self.kwargs["project_pk"],
-        )
+        return super().get_queryset().select_related("project", "assigned_to", "created_by").filter(project_id=self.kwargs["project_pk"])
 
     def get_form_kwargs(self):
-
         kwargs = super().get_form_kwargs()
-
         kwargs["user"] = self.request.user
         kwargs["project"] = self.object.project
 
         return kwargs
 
     def get_context_data(self, **kwargs):
-
         context = super().get_context_data(**kwargs)
-
         context["project"] = self.object.project
 
         return context
@@ -442,11 +298,7 @@ class TaskUpdate(TaskManagementMixin, TaskPersistenceMixin, UpdateView):
         return HttpResponseRedirect(success_url)
 
     def get_success_url(self):
-
-        return reverse(
-            "projects:detail",
-            args=[self.object.project_id],
-        )
+        return reverse("projects:detail", args=[self.object.project_id])
 
 
 # ==========================================================
@@ -455,40 +307,21 @@ class TaskUpdate(TaskManagementMixin, TaskPersistenceMixin, UpdateView):
 
 
 class TaskProgressUpdate(TaskProgressMixin, TaskPersistenceMixin, UpdateView):
-
     model = Task
     template_name = "tasks/task_progress_form.html"
     form_class = TaskProgressForm
-
-    http_method_names = [
-        "get",
-        "post",
-        "head",
-        "options",
-    ]
+    http_method_names = ["get", "post", "head", "options"]
 
     def get_queryset(self):
-
-        return super().get_queryset().select_related(
-            "project",
-            "assigned_to",
-            "created_by",
-        ).filter(
-            project_id=self.kwargs["project_pk"],
-        )
+        return super().get_queryset().select_related("project", "assigned_to", "created_by").filter(project_id=self.kwargs["project_pk"])
 
     def get_form_kwargs(self):
-
         kwargs = super().get_form_kwargs()
-
         kwargs["user"] = self.request.user
-
         return kwargs
 
     def get_context_data(self, **kwargs):
-
         context = super().get_context_data(**kwargs)
-
         context["project"] = self.object.project
 
         return context
@@ -514,11 +347,7 @@ class TaskProgressUpdate(TaskProgressMixin, TaskPersistenceMixin, UpdateView):
         return HttpResponseRedirect(success_url)
 
     def get_success_url(self):
-
-        return reverse(
-            "projects:detail",
-            args=[self.object.project_id],
-        )
+        return reverse("projects:detail", args=[self.object.project_id])
 
 
 # ==========================================================
@@ -527,31 +356,15 @@ class TaskProgressUpdate(TaskProgressMixin, TaskPersistenceMixin, UpdateView):
 
 
 class TaskDelete(TaskManagementMixin, TaskPersistenceMixin, DeleteView):
-
     model = Task
     template_name = "tasks/task_delete.html"
-
-    http_method_names = [
-        "get",
-        "post",
-        "head",
-        "options",
-    ]
+    http_method_names = ["get", "post", "head", "options"]
 
     def get_queryset(self):
-
-        return super().get_queryset().select_related(
-            "project",
-            "assigned_to",
-            "created_by",
-        ).filter(
-            project_id=self.kwargs["project_pk"],
-        )
+        return super().get_queryset().select_related("project", "assigned_to", "created_by").filter(project_id=self.kwargs["project_pk"])
 
     def get_context_data(self, **kwargs):
-
         context = super().get_context_data(**kwargs)
-
         context["project"] = self.object.project
 
         return context
@@ -574,8 +387,4 @@ class TaskDelete(TaskManagementMixin, TaskPersistenceMixin, DeleteView):
         return HttpResponseRedirect(success_url)
 
     def get_success_url(self):
-
-        return reverse(
-            "projects:detail",
-            args=[self.object.project_id],
-        )
+        return reverse("projects:detail", args=[self.object.project_id])
