@@ -1,269 +1,120 @@
 {% extends "base/_layout.html" %}
 
 {% block content %}
-
 <div class="min-h-screen flex justify-center items-center bg-gray-100 px-4 sm:px-6 my-4">
 
     <div class="bg-white shadow-lg rounded-lg p-6 sm:p-8 w-full max-w-2xl">
 
         <!-- HEADER -->
         <div class="mb-6">
-
-            <h1 class="text-2xl font-bold text-gray-800">
-                Delete Task
-            </h1>
-
-            <p class="mt-2 text-sm text-gray-500">
-                Permanently remove a task from your project.
-            </p>
-
+            <h1 class="text-2xl font-bold text-gray-800">Delete Task</h1>
+            <p class="mt-2 text-sm text-gray-500">Permanently remove a task from your project.</p>
         </div>
-
         <!-- WARNING -->
-        <div role="alert"
-             class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
-
-            <h2 class="text-sm font-semibold text-red-800 mb-2">
-                Warning: Permanent Deletion
-            </h2>
-
-            <p class="text-sm text-red-700">
-
-                Are you sure you want to delete the task
-                <strong>{{ object.title }}</strong>?
-
-            </p>
-
+        <div role="alert" class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
+            <h2 class="text-sm font-semibold text-red-800 mb-2">Warning: Permanent Deletion</h2>
+            <p class="text-sm text-red-700">Are you sure you want to delete the task<strong>{{ object.title }}</strong>?</p>
             <p class="mt-2 text-sm text-red-700">
-
                 This action cannot be undone. All information
                 associated with this task, including its recorded
                 hours and progress, will be permanently deleted.
-
             </p>
-
         </div>
-
         <!-- TASK INFORMATION -->
         <div class="bg-gray-50 border border-gray-200 rounded-lg p-5 mb-6">
-
-            <h2 class="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">
-                Task Information
-            </h2>
-
+            <h2 class="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">Task Information</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-
                 <!-- TITLE -->
                 <div>
-
-                    <p class="text-xs text-gray-500">
-                        Title
-                    </p>
-
-                    <p class="text-sm font-medium text-gray-800 wrap-break-words">
-                        {{ object.title }}
-                    </p>
-
+                    <p class="text-xs text-gray-500">Title</p>
+                    <p class="text-sm font-medium text-gray-800 wrap-break-words">{{ object.title }}</p>
                 </div>
-
                 <!-- PROJECT -->
                 <div>
-
-                    <p class="text-xs text-gray-500">
-                        Project
-                    </p>
-
-                    <p class="text-sm font-medium text-gray-800">
-                        {{ project.name }}
-                    </p>
-
+                    <p class="text-xs text-gray-500">Project</p>
+                    <p class="text-sm font-medium text-gray-800">{{ project.name }}</p>
                 </div>
-
                 <!-- ASSIGNED TO -->
                 <div>
-
-                    <p class="text-xs text-gray-500">
-                        Assigned To
-                    </p>
-
-                    <p class="text-sm font-medium text-gray-800">
-                        {{ object.assigned_to.username|default:"Unassigned" }}
-                    </p>
-
+                    <p class="text-xs text-gray-500">Assigned To</p>
+                    <p class="text-sm font-medium text-gray-800">{{ object.assigned_to.username|default:"Unassigned" }}</p>
                 </div>
-
                 <!-- STATUS -->
                 <div>
-
-                    <p class="text-xs text-gray-500 mb-1">
-                        Status
-                    </p>
-
+                    <p class="text-xs text-gray-500 mb-1">Status</p>
                     {% if object.status == "done" %}
-
-                        <span class="px-2 py-1 rounded-full text-xs bg-green-100 text-green-700">
-                            {{ object.get_status_display }}
-                        </span>
-
+                        <span class="px-2 py-1 rounded-full text-xs bg-green-100 text-green-700">{{ object.get_status_display }}</span>
                     {% elif object.status == "in_progress" %}
-
-                        <span class="px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-700">
-                            {{ object.get_status_display }}
-                        </span>
-
+                        <span class="px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-700">{{ object.get_status_display }}</span>
                     {% elif object.status == "blocked" %}
-
-                        <span class="px-2 py-1 rounded-full text-xs bg-red-100 text-red-700">
-                            {{ object.get_status_display }}
-                        </span>
-
+                        <span class="px-2 py-1 rounded-full text-xs bg-red-100 text-red-700">{{ object.get_status_display }}</span>
                     {% else %}
-
-                        <span class="px-2 py-1 rounded-full text-xs bg-gray-100 text-gray-600">
-                            {{ object.get_status_display }}
-                        </span>
-
+                        <span class="px-2 py-1 rounded-full text-xs bg-gray-100 text-gray-600">{{ object.get_status_display }}</span>
                     {% endif %}
-
                 </div>
-
                 <!-- PRIORITY -->
                 <div>
-
-                    <p class="text-xs text-gray-500 mb-1">
-                        Priority
-                    </p>
-
+                    <p class="text-xs text-gray-500 mb-1">Priority</p>
                     {% if object.priority == "high" %}
-
-                        <span class="px-2 py-1 rounded-full text-xs bg-red-100 text-red-700">
-                            {{ object.get_priority_display }}
-                        </span>
-
+                        <span class="px-2 py-1 rounded-full text-xs bg-red-100 text-red-700">{{ object.get_priority_display }}</span>
                     {% elif object.priority == "medium" %}
-
-                        <span class="px-2 py-1 rounded-full text-xs bg-yellow-100 text-yellow-700">
-                            {{ object.get_priority_display }}
-                        </span>
-
+                        <span class="px-2 py-1 rounded-full text-xs bg-yellow-100 text-yellow-700">{{ object.get_priority_display }}</span>
                     {% else %}
-
-                        <span class="px-2 py-1 rounded-full text-xs bg-green-100 text-green-700">
-                            {{ object.get_priority_display }}
-                        </span>
-
+                        <span class="px-2 py-1 rounded-full text-xs bg-green-100 text-green-700">{{ object.get_priority_display }}</span>
                     {% endif %}
-
                 </div>
-
                 <!-- DUE DATE -->
                 <div>
-
-                    <p class="text-xs text-gray-500">
-                        Due Date
-                    </p>
-
-                    <p class="text-sm font-medium text-gray-800">
-                        {{ object.due_date|date:"d M Y"|default:"—" }}
-                    </p>
-
+                    <p class="text-xs text-gray-500">Due Date</p>
+                    <p class="text-sm font-medium text-gray-800">{{ object.due_date|date:"d M Y"|default:"—" }}</p>
                 </div>
-
                 <!-- ESTIMATED HOURS -->
                 <div>
-
-                    <p class="text-xs text-gray-500">
-                        Estimated Hours
-                    </p>
-
-                    <p class="text-sm font-medium text-gray-800">
-                        {{ object.estimated_hours|floatformat:"-2" }} h
-                    </p>
-
+                    <p class="text-xs text-gray-500">Estimated Hours</p>
+                    <p class="text-sm font-medium text-gray-800">{{ object.estimated_hours|floatformat:"-2" }} h</p>
                 </div>
-
                 <!-- ACTUAL HOURS -->
                 <div>
-
-                    <p class="text-xs text-gray-500">
-                        Actual Hours
-                    </p>
-
+                    <p class="text-xs text-gray-500">Actual Hours</p>
                     <p class="text-sm font-medium text-gray-800">
-
                         {% if object.actual_hours is not None %}
-
                             {{ object.actual_hours|floatformat:"-2" }} h
-
                         {% else %}
-
                             —
-
                         {% endif %}
-
                     </p>
-
                 </div>
-
             </div>
-
         </div>
-
         <!-- DELETION INFORMATION -->
         <div class="mb-6">
-
             <p class="text-sm text-gray-500">
-
                 Deleting this task will not delete the project,
                 user accounts, or project assignments.
-
             </p>
-
         </div>
-
         <!-- DELETE FORM -->
         <form method="post" class="space-y-4">
-
             {% csrf_token %}
-
             {% if form.non_field_errors %}
-
-                <div role="alert"
-                     class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg">
-
+                <div role="alert" class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg">
                     {% for error in form.non_field_errors %}
-
                         <p class="text-sm">{{ error }}</p>
-
                     {% endfor %}
-
                 </div>
-
             {% endif %}
-
             <!-- ACTIONS -->
             <div class="flex flex-wrap justify-end gap-4 pt-4 border-t border-gray-200">
-
-                <a href="{% url 'projects:detail' project.pk %}"
-                   class="py-2 px-4 border border-gray-300 rounded text-gray-700 hover:bg-gray-100 transition">
-
+                <a href="{% url 'projects:detail' project.pk %}" class="py-2 px-4 border border-gray-300 rounded text-gray-700 hover:bg-gray-100 transition">
                     Cancel
-
                 </a>
-
-                <button type="submit"
-                        class="py-2 px-4 bg-red-600 text-white rounded hover:bg-red-700 hover:cursor-pointer transition">
-
+                <button type="submit" class="py-2 px-4 bg-red-600 text-white rounded hover:bg-red-700 hover:cursor-pointer transition">
                     Delete Task
-
                 </button>
-
             </div>
-
         </form>
 
     </div>
 
 </div>
-
 {% endblock content %}

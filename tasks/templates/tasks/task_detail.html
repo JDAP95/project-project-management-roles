@@ -5,373 +5,181 @@
 
     <!-- HEADER -->
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-6 mb-8">
-
         <div>
-            <h1 class="text-3xl font-semibold text-gray-800 tracking-tight">
-                {{ task.title }}
-            </h1>
+            <h1 class="text-3xl font-semibold text-gray-800 tracking-tight">{{ task.title }}</h1>
 
             <p class="text-sm text-gray-500 mt-1">
-
                 Project:
-
-                <a href="{% url 'projects:detail' task.project_id %}"
-                   class="text-[#536b8f] hover:underline">
-
-                    {{ task.project.name }}
-
-                </a>
-
+                <a href="{% url 'projects:detail' task.project_id %}" class="text-[#536b8f] hover:underline">{{ task.project.name }}</a>
             </p>
         </div>
 
         <!-- ACTIONS -->
         <div class="flex flex-wrap items-center gap-3">
-
             <a href="{% url 'tasks:list' %}?project={{ task.project_id }}"
                class="inline-flex items-center px-4 py-2 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 transition">
-
                 Back
-
             </a>
 
             {% if can_manage_task %}
-
                 <a href="{% url 'projects:task_update' task.project_id task.pk %}"
                    class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
-
                     Edit Task
-
                 </a>
-
                 <a href="{% url 'projects:task_delete' task.project_id task.pk %}"
                    class="inline-flex items-center px-4 py-2 bg-red-600 text-white rounded-lg shadow hover:bg-red-700 transition">
-
                     Delete Task
-
                 </a>
-
             {% elif can_update_progress %}
-
                 <a href="{% url 'projects:task_progress' task.project_id task.pk %}"
                    class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
-
                     Update Progress
-
                 </a>
-
             {% endif %}
-
         </div>
-
     </div>
 
     <!-- STATUS AND PRIORITY -->
     <div class="flex flex-wrap gap-3 mb-8">
-
         <!-- STATUS -->
         {% if task.status == "done" %}
-
-            <span class="px-3 py-1 text-xs font-medium rounded-full bg-green-100 text-green-700">
-                {{ task.get_status_display }}
-            </span>
-
+            <span class="px-3 py-1 text-xs font-medium rounded-full bg-green-100 text-green-700">{{ task.get_status_display }}</span>
         {% elif task.status == "in_progress" %}
-
-            <span class="px-3 py-1 text-xs font-medium rounded-full bg-blue-100 text-blue-700">
-                {{ task.get_status_display }}
-            </span>
-
+            <span class="px-3 py-1 text-xs font-medium rounded-full bg-blue-100 text-blue-700">{{ task.get_status_display }}</span>
         {% elif task.status == "blocked" %}
-
-            <span class="px-3 py-1 text-xs font-medium rounded-full bg-red-100 text-red-700">
-                {{ task.get_status_display }}
-            </span>
-
+            <span class="px-3 py-1 text-xs font-medium rounded-full bg-red-100 text-red-700">{{ task.get_status_display }}</span>
         {% else %}
-
-            <span class="px-3 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-600">
-                {{ task.get_status_display }}
-            </span>
-
+            <span class="px-3 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-600">{{ task.get_status_display }}</span>
         {% endif %}
 
         <!-- PRIORITY -->
         {% if task.priority == "high" %}
-
-            <span class="px-3 py-1 text-xs font-medium rounded-full bg-red-100 text-red-700">
-                Priority: {{ task.get_priority_display }}
-            </span>
-
+            <span class="px-3 py-1 text-xs font-medium rounded-full bg-red-100 text-red-700">Priority: {{ task.get_priority_display }}</span>
         {% elif task.priority == "medium" %}
-
-            <span class="px-3 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-700">
-                Priority: {{ task.get_priority_display }}
-            </span>
-
+            <span class="px-3 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-700">Priority: {{ task.get_priority_display }}</span>
         {% else %}
-
-            <span class="px-3 py-1 text-xs font-medium rounded-full bg-green-100 text-green-700">
-                Priority: {{ task.get_priority_display }}
-            </span>
-
+            <span class="px-3 py-1 text-xs font-medium rounded-full bg-green-100 text-green-700">Priority: {{ task.get_priority_display }}</span>
         {% endif %}
-
     </div>
 
     <!-- MAIN GRID -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-
         <!-- MAIN CONTENT -->
         <div class="lg:col-span-2 space-y-6">
-
             <!-- DESCRIPTION -->
             <div class="bg-white rounded-2xl p-6 shadow hover:shadow-lg transition">
-
-                <h2 class="text-sm font-semibold text-gray-700 mb-3 uppercase tracking-wide">
-                    Description
-                </h2>
-
+                <h2 class="text-sm font-semibold text-gray-700 mb-3 uppercase tracking-wide">Description</h2>
                 <p class="text-gray-500 leading-relaxed whitespace-pre-wrap wrap-break-words">{{ task.description|default:"No description provided." }}</p>
-
             </div>
-
             <!-- PEOPLE -->
             <div class="bg-white rounded-2xl p-6 shadow hover:shadow-lg transition">
-
-                <h2 class="text-sm font-semibold text-gray-700 mb-4 uppercase tracking-wide">
-                    People
-                </h2>
-
+                <h2 class="text-sm font-semibold text-gray-700 mb-4 uppercase tracking-wide">People</h2>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-
                     <!-- ASSIGNED TO -->
                     <div class="space-y-2">
-
-                        <p class="text-sm text-gray-400">
-                            Assigned To
-                        </p>
+                        <p class="text-sm text-gray-400">Assigned To</p>
 
                         {% if task.assigned_to %}
-
                             <div class="flex flex-wrap items-center gap-2">
-
-                                <span class="font-medium text-[#536b8f]">
-                                    {{ task.assigned_to.username }}
-                                </span>
+                                <span class="font-medium text-[#536b8f]">{{ task.assigned_to.username }}</span>
 
                                 {% if task.assigned_to_id == user.id %}
-
-                                    <span class="px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-700">
-                                        You
-                                    </span>
-
+                                    <span class="px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-700">You</span>
                                 {% endif %}
 
                                 {% if not task.assigned_to.is_active %}
-
-                                    <span class="px-2 py-1 rounded-full text-xs bg-red-100 text-red-700">
-                                        Inactive
-                                    </span>
-
+                                    <span class="px-2 py-1 rounded-full text-xs bg-red-100 text-red-700">Inactive</span>
                                 {% endif %}
-
                             </div>
-
                         {% else %}
-
-                            <span class="text-sm text-gray-400">
-                                Unassigned
-                            </span>
-
+                            <span class="text-sm text-gray-400">Unassigned</span>
                         {% endif %}
-
                     </div>
-
                     <!-- CREATED BY -->
                     <div class="space-y-2">
-
-                        <p class="text-sm text-gray-400">
-                            Created By
-                        </p>
+                        <p class="text-sm text-gray-400">Created By</p>
 
                         {% if task.created_by %}
-
-                            <span class="font-medium text-[#536b8f]">
-                                {{ task.created_by.username }}
-                            </span>
-
+                            <span class="font-medium text-[#536b8f]">{{ task.created_by.username }}</span>
                         {% else %}
-
-                            <span class="text-sm text-gray-400">
-                                Unavailable
-                            </span>
-
+                            <span class="text-sm text-gray-400">Unavailable</span>
                         {% endif %}
-
                     </div>
-
                 </div>
-
             </div>
-
             <!-- PROGRESS PERMISSIONS -->
             {% if can_update_progress and not can_manage_task %}
-
                 <div class="bg-blue-50 border border-blue-200 rounded-xl p-4">
-
-                    <h3 class="text-sm font-semibold text-blue-800 mb-1">
-                        Task Progress
-                    </h3>
-
+                    <h3 class="text-sm font-semibold text-blue-800 mb-1">Task Progress</h3>
                     <p class="text-sm text-blue-700">
                         You can update the status and actual hours
                         of this task. Other task information is
                         managed by your project manager.
                     </p>
-
                 </div>
-
             {% endif %}
-
         </div>
 
         <!-- SIDEBAR -->
         <div class="space-y-6">
-
             <!-- TIME -->
             <div class="bg-white rounded-2xl p-5 shadow hover:shadow-lg transition">
-
-                <h3 class="text-sm font-semibold text-gray-700 mb-4 uppercase tracking-wide">
-                    Time
-                </h3>
-
+                <h3 class="text-sm font-semibold text-gray-700 mb-4 uppercase tracking-wide">Time</h3>
                 <div class="space-y-3 text-sm text-gray-500">
-
                     <div class="flex justify-between gap-4">
-
                         <span>Estimated Hours</span>
-
-                        <span class="font-medium text-gray-700">
-                            {{ task.estimated_hours|floatformat:"-2" }} h
-                        </span>
-
+                        <span class="font-medium text-gray-700">{{ task.estimated_hours|floatformat:"-2" }} h</span>
                     </div>
-
                     <div class="flex justify-between gap-4">
-
                         <span>Actual Hours</span>
-
                         {% if task.actual_hours is not None %}
-
-                            <span class="font-medium text-gray-700">
-                                {{ task.actual_hours|floatformat:"-2" }} h
-                            </span>
-
+                            <span class="font-medium text-gray-700">{{ task.actual_hours|floatformat:"-2" }} h</span>
                         {% else %}
-
-                            <span class="text-gray-400">
-                                —
-                            </span>
-
+                            <span class="text-gray-400">—</span>
                         {% endif %}
-
                     </div>
-
                     {% if task.actual_hours is not None and task.actual_hours > task.estimated_hours %}
-
                         <div class="bg-red-50 border border-red-200 rounded-lg p-3">
-
-                            <p class="text-xs text-red-700">
-                                Actual hours exceed the estimated hours.
-                            </p>
-
+                            <p class="text-xs text-red-700">Actual hours exceed the estimated hours.</p>
                         </div>
-
                     {% endif %}
-
                 </div>
-
             </div>
 
             <!-- DATES -->
             <div class="bg-white rounded-2xl p-5 shadow hover:shadow-lg transition">
-
-                <h3 class="text-sm font-semibold text-gray-700 mb-4 uppercase tracking-wide">
-                    Dates
-                </h3>
-
+                <h3 class="text-sm font-semibold text-gray-700 mb-4 uppercase tracking-wide">Dates</h3>
                 <div class="space-y-4 text-sm text-gray-500">
-
                     <div class="flex justify-between gap-4">
-
                         <span>Started At</span>
-
-                        <span class="text-right font-medium text-gray-700">
-                            {{ task.started_at|date:"d M Y, H:i"|default:"—" }}
-                        </span>
-
+                        <span class="text-right font-medium text-gray-700">{{ task.started_at|date:"d M Y, H:i"|default:"—" }}</span>
                     </div>
-
                     <div class="flex justify-between gap-4">
-
                         <span>Completed At</span>
-
-                        <span class="text-right font-medium text-gray-700">
-                            {{ task.completed_at|date:"d M Y, H:i"|default:"—" }}
-                        </span>
-
+                        <span class="text-right font-medium text-gray-700">{{ task.completed_at|date:"d M Y, H:i"|default:"—" }}</span>
                     </div>
-
                     <div class="flex justify-between gap-4">
-
                         <span>Due Date</span>
-
-                        <span class="text-right font-medium text-gray-700">
-                            {{ task.due_date|date:"d M Y"|default:"—" }}
-                        </span>
-
+                        <span class="text-right font-medium text-gray-700">{{ task.due_date|date:"d M Y"|default:"—" }}</span>
                     </div>
-
                 </div>
-
             </div>
 
             <!-- RECORD INFORMATION -->
             <div class="bg-white rounded-2xl p-5 shadow hover:shadow-lg transition">
-
-                <h3 class="text-sm font-semibold text-gray-700 mb-4 uppercase tracking-wide">
-                    Record Information
-                </h3>
-
+                <h3 class="text-sm font-semibold text-gray-700 mb-4 uppercase tracking-wide">Record Information</h3>
                 <div class="space-y-4 text-sm text-gray-500">
-
                     <div class="flex justify-between gap-4">
-
                         <span>Created At</span>
-
-                        <span class="text-right font-medium text-gray-700">
-                            {{ task.created_at|date:"d M Y, H:i" }}
-                        </span>
-
+                        <span class="text-right font-medium text-gray-700">{{ task.created_at|date:"d M Y, H:i" }}</span>
                     </div>
-
                     <div class="flex justify-between gap-4">
-
                         <span>Last Updated</span>
-
-                        <span class="text-right font-medium text-gray-700">
-                            {{ task.updated_at|date:"d M Y, H:i" }}
-                        </span>
-
+                        <span class="text-right font-medium text-gray-700">{{ task.updated_at|date:"d M Y, H:i" }}</span>
                     </div>
-
                 </div>
-
             </div>
-
         </div>
-
     </div>
 
 </div>

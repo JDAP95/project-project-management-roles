@@ -1,69 +1,32 @@
 {% extends "base/_layout.html" %}
 
 {% block content %}
-
 <div class="max-w-5xl mx-auto mt-8 px-4 pb-8">
 
     <!-- HEADER -->
-    <div class="flex flex-col md:flex-row md:items-center
-                md:justify-between gap-4 mb-8">
-
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
         <div>
-            <h1 class="text-3xl font-bold text-gray-800">
-                Chats
-            </h1>
-
-            <p class="text-gray-500 mt-1">
-                Project conversations · {{ project.name }}
-            </p>
+            <h1 class="text-3xl font-bold text-gray-800">Chats</h1>
+            <p class="text-gray-500 mt-1">Project conversations · {{ project.name }}</p>
         </div>
-
         <a href="{% url 'projects:detail' project.pk %}"
-           class="inline-flex items-center justify-center px-4 py-2
-                  bg-[#dcb883] text-[#47474b] rounded-lg shadow
-                  hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+           class="inline-flex items-center justify-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
             Back to Project
         </a>
-
     </div>
-
 
     <!-- CHAT SUMMARY -->
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-
-        <div class="bg-white rounded-xl shadow-sm border
-                    border-gray-200 p-5">
-
-            <p class="text-sm font-medium text-gray-500">
-                Public Chats
-            </p>
-
-            <p class="text-3xl font-bold text-blue-600 mt-2">
-                {{ public_chats|length }}
-            </p>
-
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+            <p class="text-sm font-medium text-gray-500">Public Chats</p>
+            <p class="text-3xl font-bold text-blue-600 mt-2">{{ public_chats|length }}</p>
         </div>
-
-        <div class="bg-white rounded-xl shadow-sm border
-                    border-gray-200 p-5">
-
-            <p class="text-sm font-medium text-gray-500">
-                Private Chats
-            </p>
-
-            <p class="text-3xl font-bold text-[#5e4d35] mt-2">
-                {{ private_chats|length }}
-            </p>
-
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+            <p class="text-sm font-medium text-gray-500">Private Chats</p>
+            <p class="text-3xl font-bold text-[#5e4d35] mt-2">{{ private_chats|length }}</p>
         </div>
-
-        <div class="bg-white rounded-xl shadow-sm border
-                    border-gray-200 p-5">
-
-            <p class="text-sm font-medium text-gray-500">
-                Unread Messages
-            </p>
-
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+            <p class="text-sm font-medium text-gray-500">Unread Messages</p>
             <p class="text-3xl font-bold mt-2
                       {% if total_unread_messages %}
                           text-red-600
@@ -72,257 +35,111 @@
                       {% endif %}">
                 {{ total_unread_messages }}
             </p>
-
         </div>
-
     </div>
-
 
     <!-- PUBLIC CHATS -->
     <section class="mb-8">
-
         <div class="mb-4">
-
-            <h2 class="text-xl font-semibold text-gray-800">
-                Public Chat
-            </h2>
-
-            <p class="text-sm text-gray-500 mt-1">
-                Available to authorized project users.
-            </p>
-
+            <h2 class="text-xl font-semibold text-gray-800">Public Chat</h2>
+            <p class="text-sm text-gray-500 mt-1">Available to authorized project users.</p>
         </div>
-
         <div class="flex flex-col gap-3">
-
             {% for chat in public_chats %}
-
                 <a href="{% url 'messaging:chat_detail' project_id=project.pk pk=chat.pk %}"
-                   class="flex flex-col sm:flex-row sm:items-center
-                          sm:justify-between gap-4 p-5 bg-gray-800
-                          rounded-xl shadow-sm hover:bg-gray-700
-                          hover:shadow-md transition-all">
-
+                   class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-5 bg-gray-800 rounded-xl shadow-sm hover:bg-gray-700 hover:shadow-md transition-all">
                     <div class="flex items-center gap-4">
-
-                        <div class="w-12 h-12 shrink-0 rounded-full
-                                    bg-blue-600/20 flex items-center
-                                    justify-center text-2xl"
-                             aria-hidden="true">
-                            🌐
-                        </div>
-
+                        <div class="w-12 h-12 shrink-0 rounded-full bg-blue-600/20 flex items-center justify-center text-2xl" aria-hidden="true">🌐</div>
                         <div class="min-w-0">
-
-                            <p class="text-white font-semibold wrap-break-words">
-                                {{ chat.name|default:"Public Chat" }}
-                            </p>
-
-                            <p class="text-gray-400 text-sm mt-1">
-                                General project conversation
-                            </p>
-
+                            <p class="text-white font-semibold wrap-break-words">{{ chat.name|default:"Public Chat" }}</p>
+                            <p class="text-gray-400 text-sm mt-1">General project conversation</p>
                         </div>
-
                     </div>
-
-                    <span class="self-start sm:self-auto px-3 py-1
-                                 rounded-full bg-blue-600/20
-                                 text-blue-300 text-xs font-medium">
-                        Public
-                    </span>
-
+                    <span class="self-start sm:self-auto px-3 py-1 rounded-full bg-blue-600/20 text-blue-300 text-xs font-medium">Public</span>
                 </a>
-
             {% empty %}
-
-                <div class="bg-white border border-gray-200
-                            rounded-xl p-6 text-center">
-
-                    <p class="text-gray-500">
-                        No public chat is available for this project.
-                    </p>
-
+                <div class="bg-white border border-gray-200 rounded-xl p-6 text-center">
+                    <p class="text-gray-500">No public chat is available for this project.</p>
                 </div>
-
             {% endfor %}
-
         </div>
-
     </section>
-
 
     <!-- PRIVATE CHATS -->
     <section>
-
-        <div class="flex flex-col sm:flex-row sm:items-center
-                    sm:justify-between gap-4 mb-4">
-
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
             <div>
-
-                <h2 class="text-xl font-semibold text-gray-800">
-                    Private Chats
-                </h2>
-
-                <p class="text-sm text-gray-500 mt-1">
-                    Conversations restricted to their participants.
-                </p>
-
+                <h2 class="text-xl font-semibold text-gray-800">Private Chats</h2>
+                <p class="text-sm text-gray-500 mt-1">Conversations restricted to their participants.</p>
             </div>
-
             {% if can_create_private_chat %}
-
                 <a href="{% url 'messaging:chat_create' project_id=project.pk %}"
-                   class="inline-flex items-center justify-center
-                          px-4 py-2 bg-[#dcb883] text-[#47474b]
-                          rounded-lg shadow hover:bg-[#5e4d35]
-                          hover:text-[#b4b4b6] transition">
-
+                   class="inline-flex items-center justify-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
                     + New Private Chat
-
                 </a>
-
             {% endif %}
 
         </div>
-
         <div class="flex flex-col gap-3">
-
             {% for chat in private_chats %}
-
                 <a href="{% url 'messaging:chat_detail' project_id=project.pk pk=chat.pk %}"
-                   class="flex flex-col sm:flex-row sm:items-center
-                          sm:justify-between gap-4 p-5 bg-gray-800
-                          rounded-xl shadow-sm hover:bg-gray-700
-                          hover:shadow-md transition-all">
-
+                   class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-5 bg-gray-800 rounded-xl shadow-sm hover:bg-gray-700 hover:shadow-md transition-all">
                     <div class="flex items-center gap-4 min-w-0">
-
                         <!-- CHAT ICON -->
-                        <div class="w-12 h-12 shrink-0 rounded-full
-                                    bg-yellow-600/20 flex items-center
-                                    justify-center text-2xl"
-                             aria-hidden="true">
-                            🔒
-                        </div>
-
+                        <div class="w-12 h-12 shrink-0 rounded-full bg-yellow-600/20 flex items-center justify-center text-2xl" aria-hidden="true">🔒</div>
                         <!-- CHAT INFORMATION -->
                         <div class="min-w-0">
-
-                            <p class="text-white font-semibold wrap-break-words">
-                                {{ chat.name|default:"Private Chat" }}
-                            </p>
-
-                            <p class="text-gray-400 text-sm mt-1">
-                                Created {{ chat.created_at|date:"M d, Y" }}
-                            </p>
-
+                            <p class="text-white font-semibold wrap-break-words">{{ chat.name|default:"Private Chat" }}</p>
+                            <p class="text-gray-400 text-sm mt-1">Created {{ chat.created_at|date:"M d, Y" }}</p>
                         </div>
-
                     </div>
-
-
                     <!-- PARTICIPANTS -->
                     <div class="flex items-center gap-4 shrink-0">
-
                         {% with participant_count=chat.participants.count %}
-
                             <div class="flex -space-x-2">
-
                                 {% for member in chat.participants.all|slice:":3" %}
-
                                     <div title="{{ member.username }}"
-                                         class="w-8 h-8 rounded-full
-                                                bg-[#dcb883] text-[#47474b]
-                                                text-xs font-semibold
-                                                flex items-center justify-center
-                                                border-2 border-gray-800">
-
-                                        {{ member.username|slice:":1"|upper }}
-
+                                         class="w-8 h-8 rounded-full bg-[#dcb883] text-[#47474b] text-xs font-semibold flex items-center justify-center border-2 border-gray-800">
+                                            {{ member.username|slice:":1"|upper }}
                                     </div>
-
                                 {% endfor %}
-
                                 {% if participant_count > 3 %}
-
-                                    <div class="w-8 h-8 rounded-full
-                                                bg-gray-600 text-white
-                                                text-xs font-medium
-                                                flex items-center justify-center
-                                                border-2 border-gray-800">
-
+                                    <div class="w-8 h-8 rounded-full bg-gray-600 text-white text-xs font-medium flex items-center justify-center border-2 border-gray-800">
                                         +{{ participant_count|add:"-3" }}
-
                                     </div>
-
                                 {% endif %}
-
                             </div>
-
                             <span class="text-gray-400 text-sm">
-
                                 {{ participant_count }}
                                 participant{{ participant_count|pluralize }}
-
                             </span>
-
                         {% endwith %}
-
-                        <span class="px-3 py-1 rounded-full
-                                     bg-yellow-600/20 text-yellow-300
-                                     text-xs font-medium">
-
-                            Private
-
-                        </span>
-
+                        <span class="px-3 py-1 rounded-full bg-yellow-600/20 text-yellow-300 text-xs font-medium">Private</span>
                     </div>
-
                 </a>
-
             {% empty %}
-
-                <div class="bg-white border border-gray-200
-                            rounded-xl p-8 text-center">
-
-                    <div class="text-3xl mb-3"
-                         aria-hidden="true">
-                        🔒
-                    </div>
-
-                    <p class="font-medium text-gray-700">
-                        No private conversations yet.
-                    </p>
+                <div class="bg-white border border-gray-200 rounded-xl p-8 text-center">
+                    <div class="text-3xl mb-3" aria-hidden="true">🔒</div>
+                    <p class="font-medium text-gray-700">No private conversations yet.</p>
 
                     {% if can_create_private_chat %}
-
                         <p class="text-sm text-gray-500 mt-2">
                             Create a private chat to communicate
                             with selected project members.
                         </p>
-
                         <a href="{% url 'messaging:chat_create' project_id=project.pk %}"
                            class="inline-flex items-center justify-center
                                   mt-4 px-4 py-2 bg-[#dcb883]
                                   text-[#47474b] rounded-lg shadow
                                   hover:bg-[#5e4d35]
                                   hover:text-[#b4b4b6] transition">
-
                             Create Private Chat
-
                         </a>
-
                     {% endif %}
-
                 </div>
-
             {% endfor %}
-
         </div>
-
     </section>
 
 </div>
-
 {% endblock content %}

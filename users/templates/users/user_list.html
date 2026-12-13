@@ -10,17 +10,14 @@
             <p class="text-sm text-gray-500">Manage your team members</p>
         </div>
 
-        <a href="{% url 'users:create' %}"
-           class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
+        <a href="{% url 'users:create' %}" class="inline-flex items-center px-4 py-2 bg-[#dcb883] text-[#47474b] rounded-lg shadow hover:bg-[#5e4d35] hover:text-[#b4b4b6] transition">
             + New Member
         </a>
     </div>
 
     <!-- TABLE -->
     <div class="bg-white rounded-xl shadow overflow-x-auto">
-
         <table class="w-full">
-
             <!-- HEADER -->
             <thead class="bg-gray-50 text-[#dcb883] text-sm uppercase">
                 <tr>
@@ -35,41 +32,29 @@
 
             <!-- BODY -->
             <tbody class="divide-y">
-
                 {% for member in members %}
                     <tr class="hover:bg-gray-50 transition">
-
                         <!-- USERNAME -->
-                        <td class="py-3 px-4 font-medium text-gray-800">
-                            {{ member.username }}
-                        </td>
+                        <td class="py-3 px-4 font-medium text-gray-800">{{ member.username }}</td>
 
                         <!-- EMAIL -->
-                        <td class="py-3 px-4 text-gray-600">
-                            {{ member.email }}
-                        </td>
+                        <td class="py-3 px-4 text-gray-600">{{ member.email }}</td>
 
                         <!-- JOB TITLE -->
                         <td class="py-3 px-4 text-gray-600">
                             {% if member.job_title %}
                                 {{ member.job_title }}
                             {% else %}
-                                <span class="text-gray-400 italic">
-                                    No job title
-                                </span>
+                                <span class="text-gray-400 italic">No job title</span>
                             {% endif %}
                         </td>
 
                         <!-- STATUS -->
                         <td class="py-3 px-4">
                             {% if member.is_active %}
-                                <span class="px-2 py-1 text-xs rounded-lg bg-green-100 text-green-700">
-                                    Active
-                                </span>
+                                <span class="px-2 py-1 text-xs rounded-lg bg-green-100 text-green-700">Active</span>
                             {% else %}
-                                <span class="px-2 py-1 text-xs rounded-lg bg-red-100 text-red-700">
-                                    Inactive
-                                </span>
+                                <span class="px-2 py-1 text-xs rounded-lg bg-red-100 text-red-700">Inactive</span>
                             {% endif %}
                         </td>
 
@@ -80,62 +65,31 @@
                         
                         <!-- ACTIONS -->
                         <td class="py-3 px-4 text-right whitespace-nowrap">
-
                             <div class="flex justify-end items-center gap-3">
-
-                                <a href="{% url 'users:update' member.pk %}"
-                                class="text-sm text-blue-600 hover:underline">
-                                    Edit
-                                </a>
-                                <a href="{% url 'users:update-password' member.pk %}"
-                                class="text-sm text-amber-600 hover:underline">
-                                    Reset Password
-                                </a>
+                                <a href="{% url 'users:update' member.pk %}" class="text-sm text-blue-600 hover:underline">Edit</a>
+                                <a href="{% url 'users:update-password' member.pk %}" class="text-sm text-amber-600 hover:underline">Reset Password</a>
 
                                 <form method="post"
                                     action="{% url 'users:update-status' member.pk %}">
-
                                     {% csrf_token %}
-
                                     {% if member.is_active %}
-
-                                        <button type="submit"
-                                                name="action"
-                                                value="deactivate"
-                                                class="text-sm text-red-600 hover:underline hover:cursor-pointer">
+                                        <button type="submit" name="action" value="deactivate" class="text-sm text-red-600 hover:underline hover:cursor-pointer">
                                             Deactivate
                                         </button>
-
                                     {% else %}
-
-                                        <button type="submit"
-                                                name="action"
-                                                value="activate"
-                                                class="text-sm text-green-600 hover:underline hover:cursor-pointer">
+                                        <button type="submit" name="action" value="activate" class="text-sm text-green-600 hover:underline hover:cursor-pointer">
                                             Activate
                                         </button>
-
                                     {% endif %}
-
                                 </form>
-
                             </div>
-
                         </td>
-
                     </tr>
-
                 {% empty %}
-
                     <tr>
-                        <td colspan="6"
-                            class="py-10 text-center text-gray-400">
-                            No members created yet
-                        </td>
+                        <td colspan="6" class="py-10 text-center text-gray-400">No members created yet</td>
                     </tr>
-
                 {% endfor %}
-
             </tbody>
 
         </table>

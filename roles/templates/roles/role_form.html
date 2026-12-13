@@ -2,12 +2,10 @@
 {% load widget_tweaks %}
 
 {% block content %}
-
 <div class="max-w-2xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-
+    
     <!-- HEADER -->
     <div>
-
         <h1 class="text-3xl font-bold text-gray-800">
             {% if object %}
                 Update Role
@@ -15,7 +13,6 @@
                 Create Role
             {% endif %}
         </h1>
-
         <p class="text-sm text-gray-500 mt-1">
             {% if object %}
                 Update role information and availability.
@@ -23,211 +20,93 @@
                 Define a new role for project members.
             {% endif %}
         </p>
-
     </div>
 
-
     <!-- FORM CARD -->
-    <div class="bg-white rounded-xl shadow
-                border border-gray-200 p-6 sm:p-8">
-
+    <div class="bg-white rounded-xl shadow border border-gray-200 p-6 sm:p-8">
         <form method="post" class="space-y-6">
-
             {% csrf_token %}
-
-
             <!-- NON FIELD ERRORS -->
             {% if form.non_field_errors %}
-
-                <div role="alert"
-                     class="bg-red-50 border border-red-200
-                            text-red-700 rounded-lg p-4">
-
+                <div role="alert" class="bg-red-50 border border-red-200 text-red-700 rounded-lg p-4">
                     {% for error in form.non_field_errors %}
-
                         <p class="text-sm">{{ error }}</p>
-
                     {% endfor %}
-
                 </div>
-
             {% endif %}
-
-
             <!-- CODE -->
             <div class="flex flex-col gap-2">
-
-                <label for="{{ form.code.id_for_label }}"
-                       class="text-sm font-medium text-[#5e4d35]">
-
-                    Code
-                    <span class="text-red-500">*</span>
-
-                </label>
-
+                <label for="{{ form.code.id_for_label }}" class="text-sm font-medium text-[#5e4d35]">Code<span class="text-red-500">*</span></label>
                 {% render_field form.code class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#dcb883] focus:border-[#dcb883]" placeholder="e.g. DEVELOPER" %}
-
                 <p class="text-xs text-gray-500">
                     The code will be automatically converted
                     to uppercase.
                 </p>
-
                 {% for error in form.code.errors %}
-
-                    <p class="text-sm text-red-600">
-                        {{ error }}
-                    </p>
-
+                    <p class="text-sm text-red-600">{{ error }}</p>
                 {% endfor %}
-
             </div>
-
-
             <!-- NAME -->
             <div class="flex flex-col gap-2">
-
-                <label for="{{ form.name.id_for_label }}"
-                       class="text-sm font-medium text-[#5e4d35]">
-
-                    Name
-                    <span class="text-red-500">*</span>
-
-                </label>
-
+                <label for="{{ form.name.id_for_label }}" class="text-sm font-medium text-[#5e4d35]">Name<span class="text-red-500">*</span></label>
                 {% render_field form.name class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#dcb883] focus:border-[#dcb883]" placeholder="e.g. Developer" %}
-
                 {% for error in form.name.errors %}
-
-                    <p class="text-sm text-red-600">
-                        {{ error }}
-                    </p>
-
+                    <p class="text-sm text-red-600">{{ error }}</p>
                 {% endfor %}
-
             </div>
-
-
             <!-- DESCRIPTION -->
             <div class="flex flex-col gap-2">
-
-                <label for="{{ form.description.id_for_label }}"
-                       class="text-sm font-medium text-[#5e4d35]">
-
-                    Description
-
-                </label>
-
+                <label for="{{ form.description.id_for_label }}" class="text-sm font-medium text-[#5e4d35]">Description</label>
                 {% render_field form.description class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#dcb883] focus:border-[#dcb883] resize-y" placeholder="Describe the responsibilities of this role..." %}
-
                 <p class="text-xs text-gray-500">
                     Optional. Describe the responsibilities
                     associated with this role.
                 </p>
-
                 {% for error in form.description.errors %}
-
-                    <p class="text-sm text-red-600">
-                        {{ error }}
-                    </p>
-
+                    <p class="text-sm text-red-600">{{ error }}</p>
                 {% endfor %}
-
             </div>
 
-
             <!-- ACTIVE STATUS -->
-            <div class="bg-gray-50 border border-gray-200
-                        rounded-lg p-4 space-y-2">
-
+            <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 space-y-2">
                 <div class="flex items-start gap-3">
-
                     {% render_field form.is_active class="mt-1 h-4 w-4 accent-[#5e4d35] cursor-pointer" %}
-
                     <div>
-
-                        <label for="{{ form.is_active.id_for_label }}"
-                               class="text-sm font-semibold
-                                      text-gray-800 cursor-pointer">
-
-                            Active Role
-
-                        </label>
-
+                        <label for="{{ form.is_active.id_for_label }}" class="text-sm font-semibold text-gray-800 cursor-pointer">Active Role</label>
                         <p class="text-xs text-gray-500 mt-1">
                             Active roles are available for new
                             project assignments.
                         </p>
-
                         <p class="text-xs text-gray-500 mt-1">
                             Deactivating a role does not remove
                             its existing assignments.
                         </p>
-
                     </div>
-
                 </div>
-
                 {% for error in form.is_active.errors %}
-
-                    <p class="text-sm text-red-600">
-                        {{ error }}
-                    </p>
-
+                    <p class="text-sm text-red-600">{{ error }}</p>
                 {% endfor %}
-
             </div>
-
-
             <!-- RESERVED ROLE INFORMATION -->
-            <div class="flex items-start gap-3 p-4
-                        bg-amber-50 border border-amber-200
-                        rounded-lg">
-
-                <span class="text-xl" aria-hidden="true">
-                    🔒
-                </span>
-
+            <div class="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+                <span class="text-xl" aria-hidden="true">🔒</span>
                 <div>
-
-                    <p class="text-sm font-semibold text-amber-800">
-                        Reserved System Role
-                    </p>
-
+                    <p class="text-sm font-semibold text-amber-800">Reserved System Role</p>
                     <p class="text-xs text-amber-700 mt-1">
                         MANAGER is a reserved system role.
                         Its code cannot be used to create
                         or rename custom roles.
                     </p>
-
                 </div>
-
             </div>
-
-
             <!-- REQUIRED FIELDS INFORMATION -->
-            <p class="text-xs text-gray-500">
-
-                <span class="text-red-500">*</span>
-                Required fields
-
-            </p>
-
-
+            <p class="text-xs text-gray-500"><span class="text-red-500">*</span>Required fields</p>
             <!-- ACTIONS -->
-            <div class="flex flex-col-reverse sm:flex-row
-                        sm:justify-end gap-3 pt-5
-                        border-t border-gray-200">
-
+            <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-5 border-t border-gray-200">
                 <a href="{% url 'roles:list' %}"
-                   class="inline-flex items-center justify-center
-                          px-5 py-2.5 border border-gray-300
-                          text-gray-600 rounded-lg
-                          hover:bg-gray-100 transition">
-
+                   class="inline-flex items-center justify-center px-5 py-2.5 border border-gray-300 text-gray-600 rounded-lg hover:bg-gray-100 transition">
                     Cancel
-
                 </a>
-
                 <button type="submit"
                         class="inline-flex items-center justify-center
                                px-5 py-2.5 bg-[#dcb883]
@@ -236,21 +115,15 @@
                                hover:bg-[#5e4d35]
                                hover:text-[#b4b4b6]
                                cursor-pointer transition">
-
                     {% if object %}
                         Save Changes
                     {% else %}
                         Create Role
                     {% endif %}
-
                 </button>
-
             </div>
-
         </form>
-
     </div>
 
 </div>
-
 {% endblock content %}

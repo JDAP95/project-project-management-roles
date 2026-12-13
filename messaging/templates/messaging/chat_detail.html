@@ -6,301 +6,154 @@
 
 <div class="max-w-6xl mx-auto my-8 px-4">
 
-    <div class="flex flex-col md:flex-row
-                h-[80vh] min-h-120
-                border border-gray-200 rounded-2xl
-                shadow-lg bg-white overflow-hidden">
-
+    <div class="flex flex-col md:flex-row h-[80vh] min-h-120 border border-gray-200 rounded-2xl shadow-lg bg-white overflow-hidden">
 
         <!-- PARTICIPANTS SIDEBAR -->
-        <aside class="hidden md:flex md:w-64 shrink-0
-                      bg-gray-50 border-r border-gray-200
-                      flex-col">
-
+        <aside class="hidden md:flex md:w-64 shrink-0 bg-gray-50 border-r border-gray-200 flex-col">
             <!-- SIDEBAR HEADER -->
             <div class="p-4 border-b border-gray-200">
-
                 <h2 class="text-gray-800 font-semibold">
-
                     {% if chat.is_private %}
                         Participants
                     {% else %}
                         Project Members
                     {% endif %}
-
                 </h2>
-
                 <p class="text-xs text-gray-500 mt-1">
                     {{ chat_participants|length }}
                     member{{ chat_participants|length|pluralize }}
                 </p>
-
             </div>
-
-
             <!-- PARTICIPANTS LIST -->
             <ul class="space-y-2 overflow-y-auto flex-1 p-3">
-
                 {% for member in chat_participants %}
-
-                    <li class="flex items-center gap-3 p-2
-                               rounded-lg hover:bg-gray-100
-                               transition">
-
+                    <li class="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-100 transition">
                         <!-- AVATAR -->
                         <div class="w-9 h-9 shrink-0 rounded-full
                                     bg-[#dcb883] text-[#47474b]
                                     flex items-center justify-center
                                     text-sm font-bold">
-
                             {{ member.username|slice:":1"|upper }}
-
                         </div>
-
-
                         <!-- MEMBER INFORMATION -->
                         <div class="min-w-0">
-
-                            <p class="text-gray-700 text-sm
-                                      font-medium break-all">
-
+                            <p class="text-gray-700 text-sm font-medium break-all">
                                 {{ member.username }}
-
                                 {% if member.pk == user.pk %}
-
-                                    <span class="text-xs
-                                                 text-gray-400">
-                                        (You)
-                                    </span>
-
+                                    <span class="text-xs text-gray-400">(You)</span>
                                 {% endif %}
-
                             </p>
 
                             {% if not member.is_active %}
-
-                                <span class="text-xs text-red-500">
-                                    Inactive account
-                                </span>
-
+                                <span class="text-xs text-red-500">Inactive account</span>
                             {% elif member.job_title %}
-
-                                <p class="text-xs text-gray-500
-                                          truncate">
-
-                                    {{ member.job_title }}
-
-                                </p>
-
+                                <p class="text-xs text-gray-500 truncate">{{ member.job_title }}</p>
                             {% endif %}
-
                         </div>
-
                     </li>
-
                 {% empty %}
-
-                    <li class="text-gray-500 text-sm
-                               text-center py-4">
-
-                        No members available.
-
-                    </li>
-
+                    <li class="text-gray-500 text-sm text-center py-4">No members available.</li>
                 {% endfor %}
-
             </ul>
-
-
             <!-- SIDEBAR FOOTER -->
             <div class="p-4 border-t border-gray-200">
-
                 {% if chat.is_private %}
-
                     <p class="text-xs text-gray-500">
                         Access is restricted to authorized
                         participants.
                     </p>
-
                 {% else %}
-
-                    <p class="text-xs text-gray-500">
-                        Available to authorized project users.
-                    </p>
-
+                    <p class="text-xs text-gray-500">Available to authorized project users.</p>
                 {% endif %}
-
             </div>
-
         </aside>
-
 
         <!-- CHAT AREA -->
         <main class="flex-1 flex flex-col min-w-0 min-h-0">
-
-
             <!-- CHAT HEADER -->
-            <header class="flex flex-wrap items-center
-                           justify-between gap-3
-                           px-4 sm:px-6 py-4
-                           border-b border-gray-200 bg-gray-50">
-
+            <header class="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-gray-200 bg-gray-50">
                 <div class="flex items-center gap-3 min-w-0">
-
                     <!-- CHAT ICON -->
-                    <div class="w-11 h-11 shrink-0 rounded-full
-                                flex items-center justify-center
-                                text-xl
+                    <div class="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-xl
                                 {% if chat.is_private %}
                                     bg-amber-100
                                 {% else %}
                                     bg-blue-100
                                 {% endif %}"
                          aria-hidden="true">
-
                         {% if chat.is_private %}
                             🔒
                         {% else %}
                             🌐
                         {% endif %}
-
                     </div>
-
-
                     <!-- CHAT INFORMATION -->
                     <div class="min-w-0">
-
-                        <h1 class="text-lg font-semibold
-                                   text-gray-800 wrap-break-words">
-
+                        <h1 class="text-lg font-semibold text-gray-800 wrap-break-words">
                             {% if chat.is_private %}
-
                                 {{ chat.name|default:"Private Chat" }}
-
                             {% else %}
-
                                 {{ chat.name|default:"Public Chat" }}
-
                             {% endif %}
-
                         </h1>
-
                         <p class="text-xs text-gray-500">
-
                             {{ project.name }}
-
                         </p>
-
                         <p class="text-xs text-gray-500 mt-1">
-
                             {% if chat.is_private %}
                                 Private conversation
                             {% else %}
                                 Public conversation
                             {% endif %}
-
                             · {{ chat_participants|length }}
                             member{{ chat_participants|length|pluralize }}
-
                         </p>
-
                     </div>
-
                 </div>
-
-
                 <!-- BACK BUTTON -->
                 <a href="{% url 'messaging:chat_list' project_id=project.pk %}"
                    class="inline-flex items-center justify-center
                           px-4 py-2 bg-[#dcb883] text-[#47474b]
                           rounded-lg shadow hover:bg-[#5e4d35]
                           hover:text-[#b4b4b6] transition">
-
                     Back to Chats
-
                 </a>
-
             </header>
-
-
             <!-- MOBILE PARTICIPANTS -->
-            <details class="md:hidden shrink-0
-                            border-b border-gray-200
-                            bg-white px-4 py-3">
-
-                <summary class="text-sm font-medium
-                                text-gray-700 cursor-pointer">
-
-                    View Members
-
-                </summary>
-
-                <div class="max-h-32 overflow-y-auto
-                            flex flex-wrap gap-2 mt-3">
-
+            <details class="md:hidden shrink-0 border-b border-gray-200 bg-white px-4 py-3">
+                <summary class="text-sm font-medium text-gray-700 cursor-pointer">View Members</summary>
+                <div class="max-h-32 overflow-y-auto flex flex-wrap gap-2 mt-3">
                     {% for member in chat_participants %}
-
-                        <span class="px-3 py-1 rounded-full
-                                     bg-gray-100 text-gray-700
-                                     text-xs break-all">
-
+                        <span class="px-3 py-1 rounded-full bg-gray-100 text-gray-700 text-xs break-all">
                             {{ member.username }}
-
                             {% if member.pk == user.pk %}
                                 (You)
                             {% endif %}
-
                         </span>
-
                     {% empty %}
-
-                        <p class="text-xs text-gray-500">
-                            No members available.
-                        </p>
-
+                        <p class="text-xs text-gray-500">No members available.</p>
                     {% endfor %}
-
                 </div>
-
             </details>
-
-
             <!-- CHAT MESSAGES -->
             <div id="chat-messages"
                 data-read-url="{% url 'messaging:chat_mark_as_read' project_id=project.pk pk=chat.pk %}"
                 data-read-batch-size="{{ read_receipt_batch_size|unlocalize }}"
                 role="log"
                 aria-label="Conversation messages"
-                class="flex-1 min-h-0 overflow-y-auto
-                        px-4 sm:px-6 py-6 space-y-5 bg-gray-50">
-
+                class="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6 space-y-5 bg-gray-50">
+                
                 {% for message in chat_messages %}
-
-
                     <!-- DATE SEPARATOR -->
                     {% ifchanged message.timestamp|date:"Y-m-d" %}
-
                         <div class="flex items-center gap-3 my-4">
-
-                            <div class="flex-1 h-px
-                                        bg-gray-200"></div>
-
-                            <span class="px-3 py-1 rounded-full
-                                         bg-gray-200 text-gray-600
-                                         text-xs font-medium">
-
+                            <div class="flex-1 h-px bg-gray-200"></div>
+                            <span class="px-3 py-1 rounded-full bg-gray-200 text-gray-600 text-xs font-medium">
                                 {{ message.timestamp|date:"M d, Y" }}
-
                             </span>
-
-                            <div class="flex-1 h-px
-                                        bg-gray-200"></div>
-
+                            <div class="flex-1 h-px bg-gray-200"></div>
                         </div>
-
                     {% endifchanged %}
-
-
                     <!-- MESSAGE ROW -->
                     <div class="flex items-end gap-2
                                 {% if message.sender_id == user.pk %}
@@ -308,193 +161,85 @@
                                 {% else %}
                                     justify-start
                                 {% endif %}">
-
-
                         <!-- SENDER AVATAR -->
                         {% if message.sender_id != user.pk %}
-
-                            <div class="w-8 h-8 shrink-0
-                                        rounded-full bg-[#dcb883]
-                                        text-[#47474b]
-                                        flex items-center
-                                        justify-center
-                                        text-xs font-bold"
+                            <div class="w-8 h-8 shrink-0 rounded-full bg-[#dcb883] text-[#47474b] flex items-center justify-center text-xs font-bold"
                                  title="{{ message.sender.username }}">
-
                                 {{ message.sender.username|slice:":1"|upper }}
-
                             </div>
-
                         {% endif %}
-
-
                         <!-- MESSAGE BUBBLE -->
                         <div {% if message.sender_id != user.pk %}
                                 data-message-id="{{ message.pk|unlocalize }}"
                             {% endif %}
-                            class="min-w-0 max-w-[85%]
-                                    sm:max-w-[75%]
-                                    lg:max-w-[65%]
-                                    px-4 py-3 rounded-2xl shadow-sm
-
+                            class="min-w-0 max-w-[85%] sm:max-w-[75%] lg:max-w-[65%] px-4 py-3 rounded-2xl shadow-sm
                                     {% if message.sender_id == user.pk %}
-
-                                        bg-[#dcb883] text-[#47474b]
-                                        rounded-br-none
-
+                                        bg-[#dcb883] text-[#47474b] rounded-br-none
                                     {% else %}
-
-                                        bg-white border border-gray-200
-                                        text-gray-800 rounded-bl-none
-
+                                        bg-white border border-gray-200 text-gray-800 rounded-bl-none
                                     {% endif %}">
-
-
                             <!-- SENDER AND TIME -->
-                            <div class="flex flex-wrap
-                                        items-center justify-between
-                                        gap-x-4 gap-y-1 mb-2">
-
-                                <span class="text-xs font-semibold
-                                             break-all">
-
+                            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-2">
+                                <span class="text-xs font-semibold break-all">
                                     {% if message.sender_id == user.pk %}
-
                                         You
-
                                     {% else %}
-
                                         {{ message.sender.username }}
-
                                     {% endif %}
-
                                 </span>
-
-                                <time datetime="{{ message.timestamp|date:'c' }}"
-                                      class="text-xs
-                                             {% if message.sender_id == user.pk %}
+                                <time datetime="{{ message.timestamp|date:'c' }}" class="text-xs
+                                            {% if message.sender_id == user.pk %}
                                                  text-[#5e4d35]
-                                             {% else %}
+                                            {% else %}
                                                  text-gray-500
-                                             {% endif %}">
-
+                                            {% endif %}">
                                     {{ message.timestamp|date:"H:i" }}
-
                                 </time>
-
                             </div>
-
-
                             <!-- MESSAGE CONTENT -->
-                            <p class="text-sm leading-relaxed
-                                      whitespace-pre-wrap
-                                      [wrap-anywhere]">{{ message.content }}</p>
-
+                            <p class="text-sm leading-relaxed whitespace-pre-wrap [wrap-anywhere]">{{ message.content }}</p>
                         </div>
-
                     </div>
-
                 {% empty %}
-
                     <!-- EMPTY CONVERSATION -->
-                    <div class="flex flex-col items-center
-                                justify-center h-full
-                                text-center px-4">
-
-                        <div class="text-5xl mb-4"
-                             aria-hidden="true">
-                            💬
-                        </div>
-
-                        <h2 class="text-lg font-semibold
-                                   text-gray-700">
-
-                            No messages yet
-
-                        </h2>
-
+                    <div class="flex flex-col items-center justify-center h-full text-center px-4">
+                        <div class="text-5xl mb-4" aria-hidden="true">💬</div>
+                        <h2 class="text-lg font-semiboldtext-gray-700">No messages yet</h2>
                         <p class="text-sm text-gray-500 mt-2">
-
                             Start the conversation by sending
                             the first message.
-
                         </p>
-
                     </div>
-
                 {% endfor %}
-
             </div>
-
             <!-- READ RECEIPT ERROR -->
-            <div id="read-receipt-error"
-                role="alert"
-                hidden
-                class="shrink-0 px-4 sm:px-6 py-3
-                        bg-amber-50 border-t border-amber-200
-                        text-sm text-amber-800">
-
+            <div id="read-receipt-error" role="alert" hidden
+                class="shrink-0 px-4 sm:px-6 py-3 bg-amber-50 border-t border-amber-200 text-sm text-amber-800">
                 Some messages could not be marked as read.
                 Reload the conversation to try again.
-
             </div>
             {% if can_send_message and message_form %}
                 <!-- MESSAGE FORM -->
-                <form id="chat-message-form"
-                    method="post"
-                    class="shrink-0 px-4 sm:px-6 py-4
-                            border-t border-gray-200 bg-white">
-
+                <form id="chat-message-form" method="post" class="shrink-0 px-4 sm:px-6 py-4 border-t border-gray-200 bg-white">
                     {% csrf_token %}
-
-
                     <!-- NON FIELD ERRORS -->
                     {% if message_form.non_field_errors %}
-
-                        <div role="alert"
-                            class="mb-3 p-3 bg-red-50
-                                    border border-red-200
-                                    text-red-700 rounded-lg">
-
+                        <div role="alert" class="mb-3 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg">
                             {% for error in message_form.non_field_errors %}
-
-                                <p class="text-sm">
-                                    {{ error }}
-                                </p>
-
+                                <p class="text-sm">{{ error }}</p>
                             {% endfor %}
-
                         </div>
-
                     {% endif %}
-
-
                     <!-- MESSAGE INPUT -->
-                    <label for="{{ message_form.content.id_for_label }}"
-                        class="sr-only">
-
-                        Write a message
-
-                    </label>
-
-                    <div class="flex flex-col sm:flex-row
-                                sm:items-end gap-3">
-
+                    <label for="{{ message_form.content.id_for_label }}" class="sr-only">Write a message</label>
+                    <div class="flex flex-col sm:flex-row sm:items-end gap-3">
                         <div class="flex-1 min-w-0">
-
                             {% if message_form.content.errors %}
-
                                 {% render_field message_form.content class+="w-full px-4 py-3 border border-red-400 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-red-200" %}
-
                             {% else %}
-
                                 {% render_field message_form.content class+="w-full px-4 py-3 border border-gray-300 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-[#dcb883]" %}
-
                             {% endif %}
-
                         </div>
-
-
                         <!-- SEND BUTTON -->
                         <button type="submit"
                                 class="px-6 py-3 rounded-xl
@@ -503,141 +248,76 @@
                                     hover:bg-[#5e4d35]
                                     hover:text-[#b4b4b6]
                                     transition cursor-pointer">
-
                             Send
-
                         </button>
-
                     </div>
-
-
                     <!-- FIELD ERRORS -->
                     {% for error in message_form.content.errors %}
-
-                        <p class="text-sm text-red-600 mt-2">
-                            {{ error }}
-                        </p>
-
+                        <p class="text-sm text-red-600 mt-2">{{ error }}</p>
                     {% endfor %}
-
-
                     <!-- MESSAGE INFORMATION -->
                     <p class="text-xs text-gray-400 mt-2">
-
                         Maximum
                         {{ message_form.content.field.max_length }}
                         characters.
-
                     </p>
-
                 </form>
             {% else %}
-
-                <div class="shrink-0 px-4 sm:px-6 py-4
-                            border-t border-gray-200 bg-gray-50
-                            text-sm text-gray-500"
-                    role="status">
-
+                <div class="shrink-0 px-4 sm:px-6 py-4 border-t border-gray-200 bg-gray-50 text-sm text-gray-500" role="status">
                     Messaging is unavailable in this conversation.
-
                 </div>
-
             {% endif %}
-
         </main>
 
     </div>
 
 </div>
 
-
-
 <!-- CHAT SCROLL AND READ RECEIPTS -->
 <script>
     document.addEventListener("DOMContentLoaded", function () {
-
-        // ==================================================
         // DOM REFERENCES
-        // ==================================================
-
-        const messagesContainer =
-            document.getElementById("chat-messages");
-
-        const messageForm =
-            document.getElementById("chat-message-form");
-
-        const errorContainer =
-            document.getElementById("read-receipt-error");
+        const messagesContainer = document.getElementById("chat-messages");
+        const messageForm = document.getElementById("chat-message-form");
+        const errorContainer = document.getElementById("read-receipt-error");
 
         if (!messagesContainer) {
             return;
         }
 
-        // ==================================================
         // INITIAL CHAT SCROLL
-        // ==================================================
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
 
-        messagesContainer.scrollTop =
-            messagesContainer.scrollHeight;
-
-        // ==================================================
         // MESSAGE FORM AVAILABILITY
-        // ==================================================
-
         if (!messageForm) {
             return;
         }
 
-        // ==================================================
         // READ RECEIPT CONFIGURATION
-        // ==================================================
-
-        const READ_RECEIPT_BATCH_SIZE = Number(
-            messagesContainer.dataset.readBatchSize
-        );
+        const READ_RECEIPT_BATCH_SIZE = Number(messagesContainer.dataset.readBatchSize);
         const READ_RECEIPT_DELAY = 250;
 
-        const readUrl =
-            messagesContainer.dataset.readUrl;
-
-        const csrfToken = messageForm
-            ?.querySelector(
-                'input[name="csrfmiddlewaretoken"]'
-            )?.value;
-
-        const messageElements =
-            messagesContainer.querySelectorAll(
-                "[data-message-id]"
-            );
+        const readUrl = messagesContainer.dataset.readUrl;
+        const csrfToken = messageForm?.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+        const messageElements = messagesContainer.querySelectorAll("[data-message-id]");
 
         if (messageElements.length === 0) {
             return;
         }
 
         function showReadReceiptError() {
-
             if (errorContainer) {
                 errorContainer.hidden = false;
             }
         }
 
-
-        if (
-            !readUrl
-            || !csrfToken
-            || !Number.isSafeInteger(READ_RECEIPT_BATCH_SIZE)
-            || READ_RECEIPT_BATCH_SIZE <= 0
-            || !("IntersectionObserver" in window)
-        ) {
+        if (!readUrl || !csrfToken || !Number.isSafeInteger(READ_RECEIPT_BATCH_SIZE)
+            || READ_RECEIPT_BATCH_SIZE <= 0 || !("IntersectionObserver" in window)) {
             showReadReceiptError();
             return;
         }
 
-
-        // ==================================================
         // READ RECEIPT STATE
-        // ==================================================
-
         const visibleMessages = new Set();
         const pendingMessages = new Set();
         const confirmedMessages = new Set();
@@ -646,75 +326,40 @@
         let processingStopped = false;
         let flushTimer = null;
 
-        // ==================================================
         // PENDING MESSAGE COLLECTION
-        // ==================================================
-
         function collectVisibleMessages() {
-
-            if (
-                document.visibilityState !== "visible"
-                || processingStopped
-            ) {
+            if (document.visibilityState !== "visible" || processingStopped) {
                 return;
             }
 
             for (const messageId of visibleMessages) {
-
                 if (!confirmedMessages.has(messageId)) {
                     pendingMessages.add(messageId);
                 }
             }
-
             scheduleFlush();
         }
 
-        // ==================================================
         // REQUEST SCHEDULING
-        // ==================================================
-
         function scheduleFlush() {
-
-            if (
-                processingStopped
-                || requestInProgress
-                || flushTimer !== null
-                || pendingMessages.size === 0
-                || document.visibilityState !== "visible"
-            ) {
+            if (processingStopped || requestInProgress || flushTimer !== null
+                || pendingMessages.size === 0 || document.visibilityState !== "visible") {
                 return;
             }
 
             flushTimer = window.setTimeout(function () {
-
                 flushTimer = null;
-
                 flushPendingMessages();
-
             }, READ_RECEIPT_DELAY);
         }
 
-        // ==================================================
         // READ RECEIPT PERSISTENCE
-        // ==================================================
-
         async function flushPendingMessages() {
-
-            if (
-                processingStopped
-                || requestInProgress
-                || pendingMessages.size === 0
-                || document.visibilityState !== "visible"
-            ) {
+            if (processingStopped || requestInProgress || pendingMessages.size === 0 || document.visibilityState !== "visible") {
                 return;
             }
 
-            const batch = Array.from(pendingMessages)
-                .filter(
-                    messageId =>
-                        !confirmedMessages.has(messageId)
-                )
-                .slice(0, READ_RECEIPT_BATCH_SIZE);
+            const batch = Array.from(pendingMessages).filter(messageId => !confirmedMessages.has(messageId)).slice(0, READ_RECEIPT_BATCH_SIZE);
 
             if (batch.length === 0) {
                 pendingMessages.clear();
@@ -724,83 +369,48 @@
             requestInProgress = true;
 
             try {
-
                 const body = new URLSearchParams();
-
-                body.set(
-                    "message_ids",
-                    JSON.stringify(batch)
-                );
+                body.set("message_ids", JSON.stringify(batch));
 
                 const response = await fetch(readUrl, {
-
                     method: "POST",
-
                     mode: "same-origin",
-
                     credentials: "same-origin",
-
                     redirect: "error",
-
                     cache: "no-store",
-
                     headers: {
                         "X-CSRFToken": csrfToken,
                         "Accept": "application/json",
                     },
-
                     body: body,
 
                 });
 
                 if (!response.ok) {
-
-                    throw new Error(
-                        "Read receipt request failed."
-                    );
+                    throw new Error("Read receipt request failed.");
                 }
 
-                const contentType =
-                    response.headers.get("content-type")
-                    || "";
+                const contentType = response.headers.get("content-type") || "";
 
-                if (
-                    !contentType.includes(
-                        "application/json"
-                    )
-                ) {
-
-                    throw new Error(
-                        "Unexpected response format."
-                    );
+                if (!contentType.includes("application/json")) {
+                    throw new Error("Unexpected response format.");
                 }
 
                 const result = await response.json();
 
                 if (result?.success !== true) {
-
-                    throw new Error(
-                        "Read receipt operation failed."
-                    );
+                    throw new Error("Read receipt operation failed.");
                 }
 
                 for (const messageId of batch) {
-
                     confirmedMessages.add(messageId);
-
                     pendingMessages.delete(messageId);
                 }
-
             } catch (error) {
-
                 processingStopped = true;
-
                 resetObserver();
-
                 showReadReceiptError();
-
             } finally {
-
                 requestInProgress = false;
 
                 if (!processingStopped) {
@@ -809,50 +419,28 @@
             }
         }
 
-
-        // ==================================================
         // MESSAGE VISIBILITY OBSERVER
-        // ==================================================
-
         const observer = new IntersectionObserver(
-
             function (entries) {
-
-                if (
-                    processingStopped
-                    || document.visibilityState !== "visible"
-                ) {
+                if (processingStopped || document.visibilityState !== "visible") {
                     return;
                 }
 
                 for (const entry of entries) {
-
-                    const messageId =
-                        entry.target.dataset.messageId;
+                    const messageId = entry.target.dataset.messageId;
 
                     if (!messageId) {
                         continue;
                     }
 
-                    if (
-                        entry.isIntersecting
-                        && entry.intersectionRatio > 0
-                        && entry.intersectionRect.width > 0
-                        && entry.intersectionRect.height > 0
-                    ) {
-
+                    if (entry.isIntersecting && entry.intersectionRatio > 0
+                        && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0) {
                         visibleMessages.add(messageId);
-
                     } else {
-
                         visibleMessages.delete(messageId);
-
                     }
-
                 }
-
                 collectVisibleMessages();
-
             },
 
             {
@@ -860,98 +448,52 @@
                 rootMargin: "0px",
                 threshold: [0, 0.000001],
             }
-
         );
 
-
-
-        // ==================================================
         // OBSERVER INITIALIZATION
-        // ==================================================
-
         function resetObserver() {
-
             observer.disconnect();
-
             observer.takeRecords();
-
             visibleMessages.clear();
-
         }
 
         function observeMessages() {
-
             resetObserver();
 
-            if (
-                processingStopped
-                || document.visibilityState !== "visible"
-            ) {
+            if (processingStopped || document.visibilityState !== "visible") {
                 return;
             }
 
             for (const element of messageElements) {
-
-                if (
-                    !confirmedMessages.has(
-                        element.dataset.messageId
-                    )
-                ) {
-
+                if (!confirmedMessages.has(element.dataset.messageId)) {
                     observer.observe(element);
-
                 }
-
             }
-
         }
 
-
-
-        // ==================================================
         // DOCUMENT VISIBILITY
-        // ==================================================
-
-        document.addEventListener(
-            "visibilitychange",
-            function () {
-
+        document.addEventListener("visibilitychange", function () {
                 if (processingStopped) {
                     return;
                 }
 
-                if (
-                    document.visibilityState !== "visible"
-                ) {
-
+                if (document.visibilityState !== "visible") {
                     if (flushTimer !== null) {
-
                         window.clearTimeout(flushTimer);
-
                         flushTimer = null;
-
                     }
-
                     resetObserver();
 
                     return;
-
                 }
-
                 observeMessages();
-
                 scheduleFlush();
-
             }
         );
 
         if (document.visibilityState === "visible") {
-
             observeMessages();
-
         }
-
     });
 </script>
-
 {% endblock content %}
