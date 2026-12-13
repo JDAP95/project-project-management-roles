@@ -1,4 +1,4 @@
-"""Development-only showcase data for JDPROTEAM."""
+"""Controlled showcase data generation for JDPROTEAM."""
 from datetime import timedelta
 from django.conf import settings
 from django.core.management import call_command
@@ -15,6 +15,9 @@ from tasks.services import persist_task
 from messaging.models import Chat
 from messaging.services import create_private_chat, send_message, mark_message_as_read
 from . import seed_demo
+from getpass import getpass
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 
 PREFIX = 'jd_showcase_'
 TEAMS = (
@@ -30,21 +33,85 @@ SCENARIOS = (
 )
 
 class Command(seed_demo.Command):
-    help = 'Creates three independent showcase teams and nine projects (DEBUG only).'
+    help = 'Creates three independent showcase teams and nine projects.'
 
     def add_arguments(self, parser):
-        parser.add_argument('--repair-existing', action='store_true',
-                            help='Populate missing showcase dashboard indicators.')
+        parser.add_argument(
+            '--allow-production',
+            action='store_true',
+            help='Explicitly authorize showcase generation in production.',
+        )
+        parser.add_argument(
+            '--repair-existing',
+            action='store_true',
+            help='Populate missing showcase dashboard indicators.',
+        )
 
     def handle(self, *args, **options):
-        if not options.get('repair_existing'):
-            return super().handle(*args, **options)
-        if not settings.DEBUG:
-            raise CommandError('Showcase repair is only available in development.')
+        if options.get('repair_existing'):
+            if not settings.DEBUG:
+                raise CommandError(
+                    'Showcase repair is only available in development.'
+                )
+
+            with transaction.atomic():
+                self.populate_dashboard_indicators()
+                call_command('audit_integrity')
+
+            self.stdout.write(
+                self.style.SUCCESS(
+                    'Showcase dashboard indicators updated.'
+                )
+            )
+            return
+
+        if not settings.DEBUG and not options.get('allow_production'):
+            raise CommandError(
+                'Production showcase generation requires --allow-production.'
+            )
+
+        password = getpass('Showcase account password: ')
+
+        try:
+            validate_password(password)
+        except ValidationError as error:
+            raise CommandError(' '.join(error.messages)) from None
+
         with transaction.atomic():
-            self.populate_dashboard_indicators()
-            call_command('audit_integrity')
-        self.stdout.write(self.style.SUCCESS('Showcase dashboard indicators updated.'))
+            self.ensure_available_namespace()
+            self.create_demo_data(password)
+
+        self.stdout.write(
+            self.style.SUCCESS('Showcase data generated successfully.')
+        )
+
+    def ensure_showcase_roles(self):
+        roles = []
+
+        for code, name in (
+            ('ANALYST', 'Analyst'),
+            ('DESIGNER', 'Designer'),
+            ('DEVELOPER', 'Developer'),
+            ('TESTER', 'Tester'),
+        ):
+            role = Role.objects.filter(code=code).first()
+
+            if role is None:
+                role = Role(
+                    code=code,
+                    name=name,
+                    description=f'{name} role',
+                    is_active=True,
+                )
+                role.full_clean()
+                role.save(force_insert=True)
+
+            elif not role.is_active:
+                raise CommandError(f'Role {code} is inactive.')
+
+            roles.append(role)
+
+        return roles
 
     def populate_dashboard_indicators(self):
         today = timezone.localdate()
@@ -84,9 +151,7 @@ class Command(seed_demo.Command):
             raise CommandError('Showcase already exists; no records modified.')
 
     def create_demo_data(self, password):
-        roles = list(Role.objects.filter(is_active=True).exclude(code='MANAGER').order_by('code'))
-        if not roles:
-            raise CommandError('Create at least one active non-MANAGER role first.')
+        roles = self.ensure_showcase_roles()
         today = timezone.localdate()
         # Reuse the existing validated user factory with a separate namespace.
         original = seed_demo.PREFIX
