@@ -71,8 +71,8 @@ class CustomUserAdmin(NoBulkActionsAdminMixin, SuperuserAdminMixin, UserAdmin):
     list_display = ("username", "email", "job_title", "account_type", "created_by", "productivity_score", "is_superuser", "is_staff", "is_active")
     list_filter = ("account_type", "is_superuser", "is_staff", "is_active", "groups")
     search_fields = ("username", "first_name", "last_name", "email", "job_title", "created_by__username")
-    ordering = ("username")
-    list_select_related = ("created_by")
+    ordering = ("username",)
+    list_select_related = ("created_by",)
 
     # READ-ONLY FIELDS
     readonly_fields = ("account_type", "created_by", "last_activity", "created_at", "updated_at")

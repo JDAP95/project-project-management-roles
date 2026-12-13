@@ -17,12 +17,12 @@ class ChatAdmin(ReadOnlyModelAdmin):
 
     # LIST CONFIGURATION
     list_display = ("id", "project", "name", "is_private", "participants_count", "created_at")
-    list_filter = ("is_private", "created_at")
+    list_filter = ("is_private", "created_at",)
     search_fields = ("name", "project__name")
-    ordering = ("-created_at")
+    ordering = ("-created_at",)
 
     # QUERY OPTIMIZATION
-    list_select_related = ("project")
+    list_select_related = ("project",)
 
     # READ-ONLY FIELDS
     readonly_fields = ("project", "name", "is_private", "participants", "created_at")
@@ -66,7 +66,7 @@ class MessageAdmin(ReadOnlyModelAdmin):
 
     # LIST CONFIGURATION
     list_display = ("id", "chat", "sender", "content_preview", "timestamp")
-    list_filter = ("timestamp")
+    list_filter = ("timestamp",)
     search_fields = ("content", "sender__username", "chat__project__name")
     ordering = ("-timestamp", "-pk")
 
@@ -115,9 +115,9 @@ class MessageReadAdmin(ReadOnlyModelAdmin):
 
     # LIST CONFIGURATION
     list_display = ("id", "message", "user", "read_at")
-    list_filter = ("read_at")
+    list_filter = ("read_at",)
     search_fields = ("user__username", "message__content")
-    ordering = ("-read_at")
+    ordering = ("-read_at",)
 
     # QUERY OPTIMIZATION
     list_select_related = ("message", "message__sender", "message__chat", "message__chat__project", "user")

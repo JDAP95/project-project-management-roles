@@ -23,7 +23,7 @@ class ProjectAdmin(SuperuserModelAdmin):
     ordering = ("-created_at",)
 
     # QUERY OPTIMIZATION
-    list_select_related = ("created_by")
+    list_select_related = ("created_by",)
 
     # READ-ONLY FIELDS
     readonly_fields = ("progress", "created_by", "created_at", "updated_at")

@@ -131,7 +131,7 @@ class MessageForm(MessagingModelValidationMixin, forms.ModelForm):
     # FORM CONFIGURATION
     class Meta:
         model = Message
-        fields = ("content")
+        fields = ("content",)
 
     # INITIALIZATION
     def __init__(self, *args, **kwargs):

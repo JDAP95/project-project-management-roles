@@ -16,7 +16,7 @@ class TaskAdmin(ReadOnlyModelAdmin):
     list_display = ("title", "project", "status", "priority", "assigned_to", "created_by", "estimated_hours", "actual_hours", "due_date", "started_at", "completed_at", "created_at", "updated_at")
     list_filter = ("status", "priority", "project", "due_date", "created_at", "completed_at")
     search_fields = ("title", "description", "project__name", "assigned_to__username", "created_by__username")
-    ordering = ("-created_at")
+    ordering = ("-created_at",)
 
     # QUERY OPTIMIZATION
     list_select_related = ("project", "assigned_to", "created_by")

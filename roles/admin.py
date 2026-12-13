@@ -16,9 +16,9 @@ class RoleAdmin(SuperuserModelAdmin):
 
     # LIST CONFIGURATION
     list_display = ("code", "name", "description", "is_active", "is_system_role", "created_at", "updated_at")
-    list_filter = ("is_active")
+    list_filter = ("is_active",)
     search_fields = ("code", "name", "description")
-    ordering = ("name")
+    ordering = ("name",)
 
     # READ-ONLY FIELDS
     readonly_fields = ("created_at", "updated_at")
